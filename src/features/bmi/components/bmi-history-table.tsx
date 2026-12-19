@@ -49,7 +49,7 @@ export function BmiHistoryTable({ history, isLoading }: BmiHistoryTableProps) {
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Measurement history table">
             <table className="w-full text-xs text-left">
               <thead className="border-b border-border/40 text-muted-foreground uppercase text-xs font-mono tracking-wider">
                 <tr>

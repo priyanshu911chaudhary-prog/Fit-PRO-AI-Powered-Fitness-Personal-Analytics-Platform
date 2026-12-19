@@ -110,7 +110,7 @@ test.describe("Journey 01: Account and First-Use Lifecycle", () => {
     await page.waitForURL(/.*\/dashboard/, { timeout: 15_000 });
 
     // 5. Logout
-    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    await expect(page.getByRole("button", { name: "Open navigation menu" })).toBeHidden();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
 
     await page.waitForURL(/.*\/login/, { timeout: 15_000 });

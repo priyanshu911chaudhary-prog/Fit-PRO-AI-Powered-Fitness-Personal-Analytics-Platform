@@ -1,0 +1,59 @@
+.showcase { width: min(100% - 2rem, 82rem); margin-inline: auto; }
+.hero { display: grid; grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr); margin-top: clamp(1rem, 4vw, 3.25rem); min-height: 33rem; background: #f3f1eb; color: #18254e; border-radius: 1.35rem; overflow: hidden; }
+.copy { align-self: center; padding: clamp(1.5rem, 4.3vw, 4.4rem); padding-inline-end: .75rem; z-index: 1; }
+.copy h1 { font-size: clamp(3rem, 6.45vw, 6.35rem); font-weight: 790; letter-spacing: -.075em; line-height: .94; }
+.copy h1 span { color: #2545bd; }
+.copy p { max-width: 32ch; margin: 1.5rem 0; font-size: clamp(1rem, 1.5vw, 1.2rem); line-height: 1.55; color: #485470; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.1rem; }
+.primary, .secondary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: .55rem; font-size: .88rem; font-weight: 690; }
+.primary { padding: .55rem 1rem; width: fit-content; border-radius: .54rem; background: #2343b5; color: #fff; }
+.primary:hover { background: #182d83; }
+.secondary:hover, .footer a:hover { text-decoration: underline; text-underline-offset: .22em; }
+.stage { position: relative; isolation: isolate; display: grid; align-items: center; min-width: 0; padding: 2rem 2rem 2rem .6rem; }
+.orbit { position: absolute; z-index: -1; inset: 5% -30% -42% 12%; border-radius: 50%; background: #d2ddff; }
+.product { position: relative; width: min(65%, 23rem); margin: 1.4rem 0 1.4rem 3%; color: #18254e; background: #fff; border: 1px solid #cdd7f5; border-radius: 1rem; box-shadow: 0 1.1rem 2rem #263d9128; overflow: hidden; font-size: .85rem; }
+.productBar { display: flex; align-items: center; gap: .45rem; padding: .75rem; border-bottom: 1px solid #dde4f8; color: #2545bd; }
+.productBar span { margin-inline-start: auto; color: #485470; font-size: .68rem; }
+.productContent { padding: clamp(.65rem, 1.75vw, 1.25rem); }
+.productHeading { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+.productHeading div, .tip strong { display: grid; }
+.productHeading strong { font-size: clamp(.87rem, 1.7vw, 1.3rem); letter-spacing: -.035em; }
+.productHeading span { color: #485470; font-size: .7rem; }
+.trackList { display: grid; gap: .6rem; }
+.trackList li { padding: .55rem; border-radius: .45rem; background: #edf2ff; }
+.trackList li > div { display: flex; gap: .35rem; align-items: center; margin-bottom: .35rem; }
+.trackList strong { margin-inline-start: auto; white-space: nowrap; }
+.trackList progress { background: #d4e0ff; accent-color: #2545bd; }
+.trackList progress::-webkit-progress-value { background: #2545bd; }
+.trackList progress::-moz-progress-bar { background: #2545bd; }
+.tip { margin-top: .85rem; padding: .6rem; border-inline-start: 3px solid #2545bd; background: #f3f1eb; font-size: .72rem; }
+.runner { position: absolute; z-index: 0; inset: auto 1% 10% auto; width: 51%; height: auto; max-height: 84%; object-fit: contain; object-position: right bottom; pointer-events: none; }
+.product { z-index: 1; }
+.inside { padding-block: clamp(2.25rem, 6vw, 5.25rem) 2.6rem; }
+.inside h2 { font-size: clamp(2rem, 4.2vw, 3.6rem); font-weight: 760; letter-spacing: -.07em; line-height: 1.03; margin-bottom: 1.35rem; }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.features article { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); min-height: 18rem; align-items: center; border-radius: 1rem; overflow: hidden; color: #18254e; padding: clamp(.85rem, 2.5vw, 2.2rem); }
+.blue { background: #dbe6ff; }
+.peach { background: #fae2d4; }
+.features img { width: 100%; height: 15rem; object-fit: contain; object-position: right bottom; }
+.features span, .coachLabel { font-size: .8rem; font-weight: 680; }
+.features h3, .coach h3 { font-size: clamp(1.6rem, 3.65vw, 3.15rem); font-weight: 760; line-height: 1; letter-spacing: -.06em; margin: .5rem 0 .75rem; }
+.features p, .coach p { font-size: .93rem; line-height: 1.58; max-width: 36ch; }
+.coach { margin-top: 1rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.4rem; align-items: center; padding: clamp(1.15rem, 3.4vw, 3rem); border-radius: 1rem; background: #e1eee2; color: #18254e; }
+.coachArt { display: grid; place-items: center; }
+.coachArt img { height: auto; max-height: 17rem; width: 100%; object-fit: contain; }
+.coachLabel { display: inline-flex; align-items: center; gap: .4rem; }
+.coach .primary { margin-top: 1rem; }
+.footer, .footer > span, .footer a { display: flex; align-items: center; gap: .5rem; }
+.footer { flex-wrap: wrap; justify-content: space-between; padding: 1rem 0 1.8rem; border-top: 1px solid var(--border); font-size: .85rem; }
+.footer svg:first-child { color: var(--primary); }
+@media (max-width: 740px) {
+  .hero, .features, .coach { grid-template-columns: minmax(0, 1fr); }
+  .hero { min-height: 0; }
+  .copy { padding: 1.65rem 1.2rem 0; }
+  .copy h1 { font-size: clamp(2.85rem, 10vw, 4.8rem); }
+  .stage { min-height: 19rem; padding: 0 .8rem; }
+  .product { width: min(70%, 23rem); margin-inline-start: 0; }
+  .runner { width: 45%; min-width: 7rem; bottom: 6%; }
+  .coach { gap: .85rem; }
+}

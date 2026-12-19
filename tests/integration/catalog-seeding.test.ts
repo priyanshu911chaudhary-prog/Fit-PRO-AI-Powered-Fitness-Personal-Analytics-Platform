@@ -66,13 +66,14 @@ describe("Integration: Catalog Seeding, Dry-Run & AI Upsert Compatibility", () =
     expect(mapped[0].exercises[1].exerciseId).toBeDefined();
   });
 
-  it("preserves AI meal mapping compatibility and marks novel items inactive", async () => {
+  it("keeps unknown AI meal suggestions out of the shared catalog", async () => {
+    const name = `Test meal suggestion ${new mongoose.Types.ObjectId()}`;
     const mockMealSchedule = [
       {
         day: "Monday",
         meals: [
           {
-            name: "Tomato",
+            name,
             servingSize: "100g",
             calories: 18,
             protein: 0.9,
@@ -86,6 +87,14 @@ describe("Integration: Catalog Seeding, Dry-Run & AI Upsert Compatibility", () =
     const mapped = await mapAIMealsToIds(mockMealSchedule);
     expect(mapped.length).toBe(1);
     expect(mapped[0].meals.length).toBe(1);
-    expect(mapped[0].meals[0].foodItemId).toBeDefined();
+    expect(mapped[0].meals[0].foodItemId).toBeNull();
+    expect(await FoodItem.exists({ name })).toBeNull();
+  });
+
+  it("keeps unknown AI exercises out of the shared catalog", async () => {
+    const name = `Test exercise suggestion ${new mongoose.Types.ObjectId()}`;
+    const [day] = await mapAIExercisesToIds([{ day: "Monday", exercises: [{ name, sets: 3, reps: 8 }] }]);
+    expect(day.exercises[0].exerciseId).toBeNull();
+    expect(await Exercise.exists({ name })).toBeNull();
   });
 });

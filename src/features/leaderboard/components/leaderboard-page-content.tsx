@@ -1,15 +1,14 @@
 "use client";
 
-import React from "react";
+import { useEffect, useRef, type MouseEventHandler } from "react";
 import { useLeaderboard } from "@/features/leaderboard/hooks/use-leaderboard";
 import { LeaderboardHeader } from "./leaderboard-header";
-import { LeaderboardPodium } from "./leaderboard-podium";
 import { LeaderboardUserCard } from "./leaderboard-user-card";
 import { LeaderboardTable } from "./leaderboard-table";
-import { LeaderboardSettingsDialog } from "./leaderboard-settings-dialog";
+import { LeaderboardSettings } from "./leaderboard-settings";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, RefreshCw, Trophy, Shield, HelpCircle } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 
 export function LeaderboardPageContent() {
   const {
@@ -23,34 +22,71 @@ export function LeaderboardPageContent() {
     isLoadingPrefs,
     isSavingPrefs,
     isSettingsOpen,
+    canEditPreferences,
     setIsSettingsOpen,
     fetchLeaderboard,
+    fetchPreferences,
     updatePreferences,
   } = useLeaderboard();
+  const settingsTitle = useRef<HTMLHeadingElement>(null);
+  const settingsOpener = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (isSettingsOpen) settingsTitle.current?.focus();
+  }, [isSettingsOpen]);
+
+  const closeSettings = () => {
+    setIsSettingsOpen(false);
+    settingsOpener.current?.focus();
+  };
+
+  const toggleSettings: MouseEventHandler<HTMLButtonElement> = (event) => {
+    if (isSavingPrefs) return;
+    if (isSettingsOpen) {
+      closeSettings();
+      return;
+    }
+    settingsOpener.current = event.currentTarget;
+    setIsSettingsOpen(true);
+    void fetchPreferences();
+  };
 
   return (
-    <div className="container mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8 animate-in fade-in duration-300">
+    <div className="container mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-5">
       {/* Header with period toggle & actions */}
       <LeaderboardHeader
         period={period}
         onPeriodChange={setPeriod}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={canEditPreferences ? toggleSettings : undefined}
+        settingsOpen={isSettingsOpen}
         weekStart={data?.weekStart}
         weekEnd={data?.weekEnd}
         isFinalized={data?.isFinalized}
       />
 
+      <section id="leaderboard-settings" hidden={!isSettingsOpen || !canEditPreferences}
+        aria-labelledby="leaderboard-settings-title" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+        {isSettingsOpen && canEditPreferences && (
+          <>
+            <h2 id="leaderboard-settings-title" tabIndex={-1} ref={settingsTitle} className="mb-4 text-base font-bold">
+              Settings &amp; goals
+            </h2>
+            {isLoadingPrefs ? <p role="status" className="text-sm text-muted-foreground">Loading settings…</p> : preferences ? (
+              <LeaderboardSettings preferences={preferences} isSaving={isSavingPrefs} onClose={closeSettings} onSave={updatePreferences} />
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <p role="alert" className="text-sm">Could not load settings.</p>
+                <Button size="sm" variant="outline" onClick={() => void fetchPreferences()}>Try again</Button>
+                <Button size="sm" variant="ghost" onClick={closeSettings}>Cancel</Button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
       {/* Loading Skeleton */}
       {isLoading && !data && (
-        <div className="space-y-6">
-          <div className="h-44 rounded-2xl bg-card/60 border border-border/70 animate-pulse" />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="h-64 rounded-2xl bg-card/40 border border-border/50 animate-pulse" />
-            <div className="h-72 rounded-2xl bg-card/60 border border-border/70 animate-pulse md:-translate-y-2" />
-            <div className="h-64 rounded-2xl bg-card/40 border border-border/50 animate-pulse" />
-          </div>
-          <div className="h-96 rounded-2xl bg-card/60 border border-border/70 animate-pulse" />
-        </div>
+        <div className="h-48 animate-pulse rounded-2xl border border-border bg-card" role="status" aria-label="Loading leaderboard" />
       )}
 
       {/* Error State */}
@@ -75,19 +111,14 @@ export function LeaderboardPageContent() {
 
       {/* Main Content */}
       {data && (
-        <div className="space-y-8">
+        <div className="space-y-5">
           {/* Authenticated User Rank & Personal Breakdown Card */}
           {data.currentUser && (
             <LeaderboardUserCard
               currentUser={data.currentUser}
-              onOpenSettings={() => setIsSettingsOpen(true)}
+              onOpenSettings={toggleSettings}
             />
           )}
-
-          {/* Podium for Top 3 */}
-          <LeaderboardPodium
-            podium={data.podium}
-          />
 
           {/* Full Ranked Table */}
           <LeaderboardTable
@@ -98,74 +129,17 @@ export function LeaderboardPageContent() {
             isLoading={isLoading}
           />
 
-          {/* Rules & Eligibility Explanation Card */}
-          <Card className="border-border/60 bg-card/40 backdrop-blur-sm">
-            <CardContent className="p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <HelpCircle className="w-5 h-5 text-primary" />
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground">
-                  Scoring & Eligibility Rules
-                </h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-muted-foreground">
-                <div className="space-y-1.5 p-3 rounded-lg bg-background/50 border border-border/40">
-                  <div className="font-semibold text-foreground flex items-center gap-1.5">
-                    <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Fit Score Formula</span>
-                  </div>
-                  <p className="leading-relaxed">
-                    Score is 0–100, weighted by:
-                  </p>
-                  <ul className="list-disc list-inside space-y-0.5 text-xs">
-                    <li><strong>40%</strong> Workout consistency</li>
-                    <li><strong>30%</strong> Daily protein adherence</li>
-                    <li><strong>30%</strong> Daily hydration adherence</li>
-                  </ul>
-                  <p className="text-xs text-muted-foreground/80 mt-1">
-                    Each component is capped at 100%. Missing logs earn 0 points.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 p-3 rounded-lg bg-background/50 border border-border/40">
-                  <div className="font-semibold text-foreground flex items-center gap-1.5">
-                    <Shield className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Eligibility Requirements</span>
-                  </div>
-                  <p className="leading-relaxed">
-                    A minimum of <strong>4 distinct tracked days</strong> during the week is required for public ranking.
-                  </p>
-                  <p className="text-xs leading-relaxed">
-                    Workouts qualify if completed with at least <strong>70% completion</strong> and <strong>15 minutes duration</strong>.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 p-3 rounded-lg bg-background/50 border border-border/40">
-                  <div className="font-semibold text-foreground flex items-center gap-1.5">
-                    <RefreshCw className="w-3.5 h-3.5 text-blue-500" />
-                    <span>Fairness & Ties</span>
-                  </div>
-                  <p className="leading-relaxed">
-                    Shared competition ranking (e.g. 1, 1, 3). Co-winners share the top podium.
-                  </p>
-                  <p className="text-xs leading-relaxed">
-                    Target adjustments take effect the following Monday (00:00 IST) to prevent mid-week manipulation.
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <details className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-semibold">How scoring works</summary>
+            <ul className="mt-3 list-disc space-y-2 ps-5 text-muted-foreground">
+              <li>Fit Score is out of 100. Workouts count for 40%, protein and hydration for 30% each. Each category is capped at its goal, and missing logs earn zero.</li>
+              <li>Public ranking requires opting in and logging activity on at least 4 days. Workouts qualify at 70% completion and 15 minutes or longer.</li>
+              <li>Tied scores share a rank. Goal changes take effect the following Monday at midnight IST.</li>
+            </ul>
+          </details>
         </div>
       )}
 
-      {/* Settings Dialog */}
-      <LeaderboardSettingsDialog
-        open={isSettingsOpen}
-        onOpenChange={setIsSettingsOpen}
-        preferences={preferences}
-        isLoading={isLoadingPrefs}
-        isSaving={isSavingPrefs}
-        onSave={updatePreferences}
-      />
     </div>
   );
 }

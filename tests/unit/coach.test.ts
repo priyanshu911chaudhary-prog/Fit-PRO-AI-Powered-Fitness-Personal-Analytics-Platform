@@ -13,7 +13,8 @@ describe("Coach Feature Constants and Configuration", () => {
 
   it("contains calibrated default welcome message from assistant", () => {
     expect(DEFAULT_WELCOME_MESSAGE.role).toBe("assistant");
-    expect(DEFAULT_WELCOME_MESSAGE.content).toContain("fit-PRO Biomechanics");
+    expect(DEFAULT_WELCOME_MESSAGE.content).toContain("planning a workout");
+    expect(DEFAULT_WELCOME_MESSAGE.timestamp).toBe("");
     expect(DEFAULT_WELCOME_MESSAGE.id).toBe("welcome");
   });
 });

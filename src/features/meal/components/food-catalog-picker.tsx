@@ -11,6 +11,7 @@ import { CATEGORY_FILTERS } from "../lib/constants";
 import { cn } from "cn";
 
 interface FoodCatalogPickerProps {
+  setup: React.ReactNode;
   filteredCatalog: FoodItem[];
   isLoadingCatalog?: boolean;
   searchQuery: string;
@@ -21,6 +22,7 @@ interface FoodCatalogPickerProps {
 }
 
 export function FoodCatalogPicker({
+  setup,
   filteredCatalog,
   isLoadingCatalog,
   searchQuery,
@@ -32,7 +34,7 @@ export function FoodCatalogPicker({
   return (
     <Card className="border-border/70 bg-card  shadow-lg">
       <CardHeader className="pb-3 border-b border-border/40">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
             <Search className="size-4 text-emerald-700 dark:text-emerald-400" />
             Ingredient & Food Catalog
@@ -50,6 +52,7 @@ export function FoodCatalogPicker({
           </div>
         </div>
 
+        {setup}
         <div className="pt-2 space-y-2.5">
           <div className="relative">
             <Search className="absolute left-3 top-2.5 size-3.5 text-muted-foreground" />
@@ -63,11 +66,12 @@ export function FoodCatalogPicker({
           </div>
 
           {/* Category Chips */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 text-xs scrollbar-none">
+          <div className="flex flex-wrap gap-1.5 text-xs">
             {CATEGORY_FILTERS.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
+                aria-pressed={categoryFilter === cat.id}
                 onClick={() => onCategoryFilterChange(cat.id)}
                 className={cn(
                   "px-2.5 py-1 rounded-md border shrink-0 transition-all cursor-pointer font-medium",
@@ -83,8 +87,8 @@ export function FoodCatalogPicker({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-3">
-        <div className="max-h-[380px] overflow-y-auto space-y-2 pr-1">
+      <CardContent>
+        <div role="region" aria-label="Food results" tabIndex={0} className="journal-catalog-results">
           {filteredCatalog.length === 0 ? (
             <div className="py-12 text-center text-xs text-muted-foreground space-y-2">
               <Sparkles className="size-6 text-muted-foreground/40 mx-auto" />
@@ -120,7 +124,7 @@ export function FoodCatalogPicker({
                   className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 bg-card/40 hover:bg-muted/30 hover:border-emerald-500/30 transition-all group"
                 >
                   <div className="space-y-0.5 min-w-0 pr-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <p className="text-xs font-semibold text-foreground truncate group-hover:text-emerald-700 dark:text-emerald-400 transition-colors">
                         {food.name}
                       </p>
@@ -129,7 +133,7 @@ export function FoodCatalogPicker({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-1.5 text-xs font-mono text-muted-foreground">
                       <span className="text-foreground font-bold">{food.calories} kcal</span>
                       <span>•</span>
                       <span className="text-cyan-700 dark:text-cyan-400">P:{food.protein}g</span>

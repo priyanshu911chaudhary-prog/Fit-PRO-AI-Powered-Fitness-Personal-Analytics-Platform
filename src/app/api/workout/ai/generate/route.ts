@@ -34,7 +34,7 @@ export const POST = withHandler(
       fitnessGoal: profile.fitnessGoal,
       equipmentAvailable: profile.equipmentAvailable,
       experienceLevel: profile.experienceLevel,
-    });
+    }, req.signal);
 
     const enrichedSchedule = await mapAIExercisesToIds(rawPlan.schedule);
 

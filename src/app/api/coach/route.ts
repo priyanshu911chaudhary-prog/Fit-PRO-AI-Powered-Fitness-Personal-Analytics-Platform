@@ -1,165 +1,63 @@
 import { sendCoachMessageSchema } from "@/validators/coach.validator";
 import { validateBody } from "@/lib/api/with-validation";
 import { NextRequest } from "next/server";
-import {
-  AIChatMessage,
-  AICoachContext,
-  HEALTH_DISCLAIMER,
-  streamCoachChat,
-} from "@/lib/ai/gemini";
+import { HEALTH_DISCLAIMER } from "@/lib/ai/gemini";
+import { streamCoachChat } from "@/lib/ai/coach";
+import { getCoachContext, prepareCoachTurn, saveCoachReply } from "@/lib/ai/coach-session";
+import { ApiError } from "@/lib/api/api-error";
 import { checkRateLimit } from "@/lib/api/rate-limit";
 import { withAuth } from "@/lib/api/with-auth";
 import { withHandler } from "@/lib/api/with-handler";
 import { TokenPayload } from "@/lib/auth/jwt";
-import { Bmi } from "@/models/bmi";
-import { CoachConversation } from "@/models/coachConversation";
-import { MealLog } from "@/models/mealLog";
-import { Profile } from "@/models/profile";
-import { WorkoutLog } from "@/models/workoutLog";
 
-export const maxDuration = 60; // Timeout threshold for streaming
+export const maxDuration = 60;
 
 export const POST = withHandler(
-  withAuth(async (req: NextRequest, _ctx: unknown, sessionUser: TokenPayload) => {
-    // Rate limit AI streaming coach: 15 per minute
+  withAuth(async (req: NextRequest, _ctx: unknown, { userId }: TokenPayload) => {
     await checkRateLimit(req, {
       keyPrefix: "ai:coach-stream",
       limit: 15,
       windowSeconds: 60,
-      identifier: sessionUser.userId,
+      identifier: userId,
       message: "AI Coach rate limit reached. Please wait a moment before sending another message.",
     });
 
-    const body = await validateBody(req, sendCoachMessageSchema);
-    const { message, clientMessageId, history: clientHistory = [] } = body;
-    let conversationId = body.conversationId;
-
-    const userId = sessionUser.userId;
-
-    // Load or create conversation
-    let conversation = null;
-    if (conversationId && /^[0-9a-fA-F]{24}$/.test(conversationId)) {
-      conversation = await CoachConversation.findOne({
-        _id: conversationId,
-        user: userId,
-      });
-    }
-
-    const titleSnippet = message.length > 40 ? `${message.slice(0, 37)}...` : message;
-
-    if (!conversation) {
-      conversation = await CoachConversation.create({
-        user: userId,
-        title: titleSnippet,
-        messages: [],
-      });
-      conversationId = conversation._id.toString();
-    } else if (conversation.title === "New Chat" || !conversation.title) {
-      conversation.title = titleSnippet;
-    }
-
-    // Save user message to conversation idempotently using clientMessageId
-    const alreadyExists = Boolean(
-      clientMessageId &&
-      conversation.messages.some(
-        (m) => m.clientMessageId && m.clientMessageId === clientMessageId
-      )
-    );
-
-    if (!alreadyExists) {
-      conversation.messages.push({
-        role: "user",
-        content: message,
-        createdAt: new Date(),
-        clientMessageId: clientMessageId || undefined,
-      });
-      await conversation.save();
-    }
-
-    const [profile, bmi, recentWorkouts, recentMeals] = await Promise.all([
-      Profile.findOne({ user: userId }),
-      Bmi.findOne({ user: userId }).sort({ date: -1 }),
-      WorkoutLog.find({ user: userId }).sort({ createdAt: -1 }).limit(3),
-      MealLog.find({ user: userId }).sort({ createdAt: -1 }).limit(3),
-    ]);
-
-    const context: AICoachContext = {
-      profile: profile
-        ? {
-            fitnessGoal: profile.fitnessGoal,
-            dietaryPreference: profile.dietaryPreference,
-            activityLevel: profile.activityLevel,
-            experienceLevel: profile.experienceLevel,
-            equipmentAvailable: profile.equipmentAvailable,
-          }
-        : undefined,
-      bmi: bmi
-        ? {
-            bmi: bmi.bmi,
-            category: bmi.category,
-          }
-        : undefined,
-      recentWorkouts: recentWorkouts.map((w) => ({
-        title: w.title,
-        totalDuration: w.totalDuration,
-      })),
-      recentMeals: recentMeals.map((m) => ({
-        title: m.title,
-        totalCalories: m.totalCalories,
-      })),
-    };
-
-    // Use conversation messages as source of truth for history (capped to last 10 prior messages)
-    const priorMessages = conversation.messages.slice(0, -1);
-    const history: AIChatMessage[] =
-      priorMessages.length > 0
-        ? priorMessages.slice(-10).map((m) => ({ role: m.role, content: m.content }))
-        : clientHistory;
-
+    const input = await validateBody(req, sendCoachMessageSchema);
+    const turn = await prepareCoachTurn(userId, input);
+    const cancellation = new AbortController();
+    const signal = AbortSignal.any([req.signal, cancellation.signal]);
     const encoder = new TextEncoder();
-    const finalConvId = conversation._id.toString();
-    const finalTitle = conversation.title;
-
     const stream = new ReadableStream({
       async start(controller) {
-        let accumulatedText = "";
+        const send = (event: object | "[DONE]") => {
+          if (!signal.aborted) {
+            const payload = event === "[DONE]" ? event : JSON.stringify(event);
+            controller.enqueue(encoder.encode("data: " + payload + "\n\n"));
+          }
+        };
         try {
-          const generator = streamCoachChat(message, context, history);
-          for await (const chunk of generator) {
-            accumulatedText += chunk;
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ chunk })}\n\n`));
+          if (turn.previousReply) {
+            send({ chunk: turn.previousReply });
+          } else {
+            let answer = "";
+            const context = await getCoachContext(userId);
+            for await (const chunk of streamCoachChat(input.message, context, turn.history, signal)) {
+              answer += chunk;
+              send({ chunk });
+            }
+            signal.throwIfAborted();
+            await saveCoachReply(userId, turn.id, answer.trim(), input.clientMessageId);
           }
-
-          // Persist the assistant message to the database
-          if (accumulatedText.trim()) {
-            await CoachConversation.findByIdAndUpdate(finalConvId, {
-              $push: {
-                messages: {
-                  role: "assistant",
-                  content: accumulatedText.trim(),
-                  createdAt: new Date(),
-                },
-              },
-            });
-          }
-
-          controller.enqueue(
-            encoder.encode(
-              `data: ${JSON.stringify({
-                done: true,
-                conversationId: finalConvId,
-                title: finalTitle,
-              })}\n\n`
-            )
-          );
-          controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
-          controller.close();
-        } catch (err: unknown) {
-          const errText =
-            err instanceof Error ? err.message : "AI service temporarily unavailable";
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: errText })}\n\n`));
-          controller.close();
+          send({ done: true, conversationId: turn.id, title: turn.title });
+          send("[DONE]");
+        } catch (error) {
+          send({ error: error instanceof ApiError ? error.message : "The AI service is temporarily unavailable. Please try again." });
+        } finally {
+          if (!cancellation.signal.aborted) controller.close();
         }
+      },
+      cancel() {
+        cancellation.abort();
       },
     });
 
@@ -167,9 +65,9 @@ export const POST = withHandler(
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
-        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
         "X-Health-Disclaimer": encodeURIComponent(HEALTH_DISCLAIMER),
-        "X-Conversation-Id": finalConvId,
+        "X-Conversation-Id": turn.id,
       },
     });
   })

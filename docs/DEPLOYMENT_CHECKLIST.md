@@ -19,7 +19,7 @@ Add the following environment variables to your project in the Vercel Dashboard 
 | `JWT_SECRET` | Yes | Cryptographically secure random secret (min 32 chars) for signing session and auth tokens. |
 | `JWT_REFRESH_SECRET` | Yes | Cryptographically secure random secret (min 32 chars) for refresh tokens. |
 | `GEMINI_API_KEY` | Yes | Google AI Studio Gemini API key for AI fitness coach and plan generation. |
-| `GEMINI_MODEL` | Yes | Default model string: `gemini-3.5-flash` (with automated fallback to `gemini-3.1-flash-lite`). |
+| `GEMINI_MODEL` | No | Defaults to `gemini-3.8-flash` with fallback to `gemini-3.5-flash-lite`. |
 | `SMTP_HOST` | Yes | Production SMTP host (e.g. `smtp.resend.com`, `smtp-relay.brevo.com`, or `email-smtp.us-east-1.amazonaws.com`). |
 | `SMTP_PORT` | Yes | SMTP port (e.g. `465` for SSL/TLS, `587` for STARTTLS). |
 | `SMTP_SECURE` | Yes | `true` for port 465; `false` for port 587. |

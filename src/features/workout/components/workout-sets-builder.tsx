@@ -1,3 +1,4 @@
+import { JournalIllustration } from "@/components/brand/journal-illustration";
 import React from "react";
 import { Activity, CheckCircle2, Dumbbell, Loader2, Minus, Plus, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,13 +53,11 @@ export function WorkoutSetsBuilder({
       <CardContent className="space-y-5 pt-4">
         {workoutExercises.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-14 text-center text-xs text-muted-foreground space-y-3">
-            <div className="size-12 rounded-2xl bg-muted/20 border border-border/70 flex items-center justify-center">
-              <Dumbbell className="size-6 text-muted-foreground/50" />
-            </div>
+            <JournalIllustration scene="strength" className="journal-state-art" sizes="112px" />
             <div className="space-y-1">
               <p className="font-semibold text-foreground text-sm">No exercises staged yet</p>
               <p className="text-xs text-muted-foreground max-w-sm">
-                Pick exercises from the catalog on the left to start logging reps, weights, and overload volume.
+                Add exercises from the catalog above to log your sets.
               </p>
             </div>
           </div>
@@ -75,12 +74,12 @@ export function WorkoutSetsBuilder({
                 className="rounded-xl border border-border/70 bg-card/40 p-4 space-y-3 relative group"
               >
                 {/* Movement Header */}
-                <div className="flex items-center justify-between border-b border-border/40 pb-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="size-7 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="size-7 shrink-0 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
                       <Dumbbell className="size-3.5" />
                     </div>
-                    <div>
+                    <div className="min-w-0 wrap-anywhere">
                       <span className="font-bold text-sm text-foreground">
                         {item.name}
                       </span>
@@ -121,7 +120,7 @@ export function WorkoutSetsBuilder({
 
                 {/* Sets Table */}
                 <div className="space-y-2">
-                  <div className="grid grid-cols-12 gap-2 text-xs text-muted-foreground font-mono uppercase px-2">
+                  <div className="hidden grid-cols-12 gap-2 px-2 font-mono text-xs uppercase text-muted-foreground md:grid" aria-hidden="true">
                     <div className="col-span-2">Set</div>
                     <div className="col-span-4">Reps</div>
                     <div className="col-span-4">Load (kg)</div>
@@ -134,16 +133,18 @@ export function WorkoutSetsBuilder({
                     return (
                       <div
                         key={setIdx}
-                        className="grid grid-cols-12 gap-2 items-center px-2 py-1.5 rounded-lg bg-background/50 border border-border/40 hover:border-border/70 transition-colors"
+                        className="journal-set-row rounded-lg border bg-background/50 px-2 py-1.5"
                       >
-                        <div className="col-span-2 text-xs font-mono font-bold text-muted-foreground">
+                        <div className="journal-set-number text-xs font-semibold text-muted-foreground">
                           #{set.setNumber}
                         </div>
 
                         {/* Reps Column with +/- Steppers */}
-                        <div className="col-span-4 flex items-center gap-1">
+                        <div className="journal-set-field">
+                          <span className="md:hidden">Reps</span>
                           <button
                             type="button"
+                            aria-label={`Decrease reps for set ${set.setNumber}`}
                             onClick={() => onAdjustSet(item.exerciseId, setIdx, "reps", -1)}
                             className="size-7 rounded border border-border/80 bg-muted/30 hover:bg-muted/70 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer text-xs"
                           >
@@ -151,6 +152,7 @@ export function WorkoutSetsBuilder({
                           </button>
                           <Input
                             type="number"
+                            aria-label={`Reps for set ${set.setNumber}`}
                             min={1}
                             max={500}
                             value={set.reps}
@@ -166,6 +168,7 @@ export function WorkoutSetsBuilder({
                           />
                           <button
                             type="button"
+                            aria-label={`Increase reps for set ${set.setNumber}`}
                             onClick={() => onAdjustSet(item.exerciseId, setIdx, "reps", 1)}
                             className="size-7 rounded border border-border/80 bg-muted/30 hover:bg-muted/70 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer text-xs"
                           >
@@ -174,9 +177,11 @@ export function WorkoutSetsBuilder({
                         </div>
 
                         {/* Weight Column with +/- 2.5kg Steppers */}
-                        <div className="col-span-4 flex items-center gap-1">
+                        <div className="journal-set-field">
+                          <span className="md:hidden">Load (kg)</span>
                           <button
                             type="button"
+                            aria-label={`Decrease load for set ${set.setNumber} by 2.5 kg`}
                             onClick={() => onAdjustSet(item.exerciseId, setIdx, "weight", -2.5)}
                             className="h-7 px-1.5 rounded border border-border/80 bg-muted/30 hover:bg-muted/70 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer text-xs font-mono"
                             title="-2.5 kg"
@@ -185,6 +190,7 @@ export function WorkoutSetsBuilder({
                           </button>
                           <Input
                             type="number"
+                            aria-label={`Load in kg for set ${set.setNumber}`}
                             min={0}
                             max={1000}
                             step="0.5"
@@ -201,6 +207,7 @@ export function WorkoutSetsBuilder({
                           />
                           <button
                             type="button"
+                            aria-label={`Increase load for set ${set.setNumber} by 2.5 kg`}
                             onClick={() => onAdjustSet(item.exerciseId, setIdx, "weight", 2.5)}
                             className="h-7 px-1.5 rounded border border-border/80 bg-muted/30 hover:bg-muted/70 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer text-xs font-mono"
                             title="+2.5 kg"
@@ -210,7 +217,8 @@ export function WorkoutSetsBuilder({
                         </div>
 
                         {/* 1RM + Delete */}
-                        <div className="col-span-2 flex items-center justify-end gap-1.5">
+                        <div className="journal-set-estimate flex items-center justify-end gap-1.5">
+                          <span className="text-xs text-muted-foreground md:hidden">Est. 1RM</span>
                           <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
                             {est1RM > 0 ? `${est1RM}kg` : "--"}
                           </span>

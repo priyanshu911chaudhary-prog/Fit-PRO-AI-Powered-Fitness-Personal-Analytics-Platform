@@ -52,7 +52,7 @@ export function BmiPageContent() {
         </div>
 
         {/* Right Column (7 cols): Progression Area Curve */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="flex min-w-0 lg:col-span-7">
           <BmiProgressionChart
             chartData={chartData}
             chartMetric={chartMetric}

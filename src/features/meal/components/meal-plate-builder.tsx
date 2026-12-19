@@ -1,5 +1,6 @@
 "use client";
 
+import { JournalIllustration } from "@/components/brand/journal-illustration";
 import React from "react";
 import { Utensils, Minus, Plus, Trash2, Loader2, CheckCircle2, RotateCcw } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,9 +73,7 @@ export function MealPlateBuilder({
       <CardContent className="space-y-4 pt-4">
         {addedItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-14 text-center text-xs text-muted-foreground space-y-3">
-            <div className="size-12 rounded-2xl bg-muted/20 border border-border/70 flex items-center justify-center">
-              <Utensils className="size-6 text-muted-foreground/50" />
-            </div>
+            <JournalIllustration scene="fuel" className="journal-state-art" sizes="112px" />
             <div className="space-y-1">
               <p className="font-semibold text-foreground text-sm">Your plate is currently empty</p>
               <p className="text-xs text-muted-foreground max-w-sm">
@@ -94,7 +93,7 @@ export function MealPlateBuilder({
                   className="p-3.5 rounded-xl border border-border/70 bg-card/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-cyan-500/30 transition-all"
                 >
                   <div className="space-y-1 min-w-0">
-                    <p className="text-sm font-bold text-foreground">{item.name}</p>
+                    <p className="wrap-anywhere text-sm font-bold text-foreground">{item.name}</p>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-muted-foreground">
                       <span className="font-bold text-foreground">
                         {item.calories} kcal
@@ -109,7 +108,7 @@ export function MealPlateBuilder({
                   </div>
 
                   {/* Quantity and unit control */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1 bg-background/60 p-0.5 rounded-lg border border-border/70">
                       <button
                         type="button"
@@ -121,6 +120,7 @@ export function MealPlateBuilder({
                       </button>
                       <Input
                         type="number"
+                        aria-label={`Quantity for ${item.name}`}
                         min={0.1}
                         max={5000}
                         step={step}

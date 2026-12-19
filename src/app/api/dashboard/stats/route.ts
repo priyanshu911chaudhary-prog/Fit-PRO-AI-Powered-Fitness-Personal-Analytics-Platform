@@ -12,6 +12,7 @@ import { MealLog } from "@/models/mealLog";
 import { Profile } from "@/models/profile";
 import { getWaterToday } from "@/lib/water-today";
 import { WorkoutLog } from "@/models/workoutLog";
+import { UserGenderEnum } from "@/constants";
 
 const DASHBOARD_CACHE_TTL = 30; // 30 seconds
 
@@ -47,41 +48,16 @@ async function computeDashboardStats(userId: string, timeZone: string) {
     bmiHistory = [baseline];
   }
 
-  // Timezone-aware streak calculation using selected workout date with createdAt fallback
+  const workoutDates = new Set(allWorkoutLogs.map((log) => {
+    const selectedDate = typeof log.date === "string" ? log.date.trim() : "";
+    return selectedDate || formatInTimezone(log.createdAt, timeZone);
+  }));
+  const day = new Date(`${todayStr}T00:00:00Z`);
+  if (!workoutDates.has(todayStr)) day.setUTCDate(day.getUTCDate() - 1);
   let streak = 0;
-  if (allWorkoutLogs && allWorkoutLogs.length > 0) {
-    const rawDates = allWorkoutLogs.map((log) => {
-      if (log.date && typeof log.date === "string" && log.date.trim()) {
-        return log.date.trim();
-      }
-      return formatInTimezone(log.createdAt, timeZone);
-    });
-
-    const dates = [...new Set(rawDates)].sort().reverse();
-
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = formatInTimezone(yesterday, timeZone);
-
-    if (dates[0] === todayStr) {
-      streak++;
-      dates.shift(); // remove today
-    } else if (dates[0] !== yesterdayStr) {
-      streak = 0;
-    }
-
-    if (streak > 0 || dates[0] === yesterdayStr) {
-      const runnerDate = new Date(yesterday);
-      for (const dateStr of dates) {
-        const expectedStr = formatInTimezone(runnerDate, timeZone);
-        if (dateStr === expectedStr) {
-          streak++;
-          runnerDate.setDate(runnerDate.getDate() - 1);
-        } else {
-          break;
-        }
-      }
-    }
+  while (workoutDates.has(day.toISOString().slice(0, 10))) {
+    streak++;
+    day.setUTCDate(day.getUTCDate() - 1);
   }
 
   const { totalMl: totalWaterMl, targetAmount: targetWaterMl } = waterToday;
@@ -97,6 +73,7 @@ async function computeDashboardStats(userId: string, timeZone: string) {
   });
 
   const stats = {
+    profileGender: profile.gender ?? UserGenderEnum.OTHER,
     streak,
     waterToday: {
       totalMl: totalWaterMl,

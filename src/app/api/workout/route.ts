@@ -97,7 +97,7 @@ export const GET = withHandler(
     if (query.date) {
       const { startOfDay, endOfDay } = getDayBoundsInTimezone(
         userTimezone,
-        new Date(`${query.date}T12:00:00Z`)
+        query.date
       );
 
       filter.$or = [

@@ -2,12 +2,14 @@
 
 import React from "react";
 import { Activity } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useDashboard } from "../hooks/use-dashboard";
 import { DashboardHeader } from "./dashboard-header";
 import { DashboardMetrics } from "./dashboard-metrics";
 import { BiometricProgressionCard } from "./biometric-progression-card";
 import { QuickActions } from "./quick-actions";
 import { RecentActivityLedgers } from "./recent-activity-ledgers";
+import { WeeklyProgressCard } from "./weekly-progress-card";
 
 export function DashboardPageContent() {
   const {
@@ -18,6 +20,7 @@ export function DashboardPageContent() {
     streak,
     greeting,
     isLoading,
+    retry,
     addingWater,
     chartMetric,
     setChartMetric,
@@ -26,12 +29,11 @@ export function DashboardPageContent() {
     filteredChartData,
     metricDelta,
     handleQuickAddWater,
-    router,
   } = useDashboard();
 
   if (isLoading) {
     return (
-      <div className="flex flex-1 min-h-[70vh] flex-col items-center justify-center p-12 space-y-4">
+      <div role="status" className="flex flex-1 min-h-[55vh] flex-col items-center justify-center p-8 space-y-4">
         <div className="relative">
           <div className="size-12 rounded-full border-2 border-emerald-500/20 border-t-emerald-400 animate-spin" />
           <div className="absolute inset-0 flex items-center justify-center">
@@ -46,30 +48,28 @@ export function DashboardPageContent() {
   }
 
   if (!stats) {
-    return <div role="alert" className="mx-auto my-12 space-y-3 text-center"><p>Your dashboard could not be loaded.</p>
-      <button className="underline" onClick={() => window.location.reload()}>Try again</button></div>;
+    return <div className="mx-auto my-12 space-y-3 px-4 text-center"><p role="alert">Your dashboard could not be loaded.</p>
+      <Button variant="outline" onClick={() => void retry()}>Try again</Button></div>;
   }
 
   return (
-    <div className="container mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-9 space-y-6">
-      {/* 1. Athlete Live Status Header */}
+    <div className="journal-dashboard">
       <DashboardHeader
         greeting={greeting}
         userName={user?.fullName || user?.name}
         streak={streak}
+        profileGender={stats.profileGender}
       />
 
-      {/* 2. Four Telemetry HUD Metric Cards */}
-      <DashboardMetrics
+      <QuickActions
         water={water}
-        metrics={metrics}
         addingWater={addingWater}
         onQuickAddWater={handleQuickAddWater}
-        onNavigate={router.push}
       />
 
-      {/* 3. Middle Bento Grid: Progression Telemetry & Quick actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {user && <WeeklyProgressCard key={user._id} userId={user._id} />}
+
+      <div className="journal-measurements">
         <BiometricProgressionCard
           filteredChartData={filteredChartData}
           chartMetric={chartMetric}
@@ -79,14 +79,9 @@ export function DashboardPageContent() {
           metricDelta={metricDelta}
         />
 
-        <QuickActions
-          waterTotalMl={water?.totalMl || 0}
-          addingWater={addingWater}
-          onQuickAddWater={handleQuickAddWater}
-        />
+        <DashboardMetrics metrics={metrics} />
       </div>
 
-      {/* 4. Bottom Row: Dual Activity Ledgers */}
       <RecentActivityLedgers
         recentWorkouts={stats?.recentWorkouts}
         recentMeals={stats?.recentMeals}

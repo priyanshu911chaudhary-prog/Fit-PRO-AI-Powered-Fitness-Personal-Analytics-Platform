@@ -37,7 +37,7 @@ export function MealPlanView({
           <Utensils className="size-7" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-lg font-bold text-foreground">No Active Nutrition Protocol</h3>
+          <h3 className="text-lg font-bold text-foreground">No meal plan yet</h3>
           <p className="text-xs text-muted-foreground max-w-sm mx-auto">
             Generate a structured dietary regimen balanced against your target TDEE expenditure.
           </p>

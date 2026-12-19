@@ -48,11 +48,12 @@ test.describe("Journey 04: Meals, Nutrition, and Authoritative Calculation", () 
     // Verify plate builder reflects added item
     await expect(page.locator("#submit-meal-btn")).toBeEnabled({ timeout: 10_000 });
 
-    // 4. Submit meal
-    await page.locator("#submit-meal-btn").click();
-
-    // Verify success toast notification
-    await expect(page.getByText(/Logged|Recorded|Success/i).first()).toBeVisible({ timeout: 10_000 });
+    const [submittedMeal] = await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).pathname === "/api/meal" && response.request().method() === "POST"),
+      page.locator("#submit-meal-btn").click(),
+    ]);
+    expect(submittedMeal.status()).toBe(201);
+    await expect(page.getByText(/^Logged .+ successfully!$/)).toBeVisible();
 
     // 5. Verify database record and authoritative server-side calculation
     const savedLog = await MealLog.findOne({ user: user._id }).sort({ createdAt: -1 });

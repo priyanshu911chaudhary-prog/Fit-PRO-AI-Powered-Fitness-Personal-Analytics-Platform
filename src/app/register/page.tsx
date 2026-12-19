@@ -6,6 +6,7 @@ import React, { Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import { TabbedAuthCard } from "@/features/auth/components/tabbed-auth-card";
+import { AuthPageFrame } from "@/features/auth/components/auth-page-frame";
 
 function RegisterContent() {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -29,10 +30,7 @@ function RegisterContent() {
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-background relative overflow-hidden">
-      {/* Restrained Ambient Glow */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-emerald-500/5 rounded-full blur-[140px] pointer-events-none -z-10" />
-
+    <AuthPageFrame>
       <Suspense
         fallback={
           <div className="w-full max-w-[420px] h-[600px] rounded-3xl bg-card/40 border border-border/40 animate-pulse mx-auto" />
@@ -40,6 +38,6 @@ export default function RegisterPage() {
       >
         <RegisterContent />
       </Suspense>
-    </div>
+    </AuthPageFrame>
   );
 }

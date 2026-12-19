@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { ConversationSummary, ChatMessage } from "../types";
-import { DEFAULT_WELCOME_MESSAGE, LOCAL_STORAGE_ACTIVE_CHAT_KEY } from "../lib/constants";
+import { COACH_MESSAGE_LIMIT, DEFAULT_WELCOME_MESSAGE, LOCAL_STORAGE_ACTIVE_CHAT_KEY } from "../lib/constants";
 
 export const ALLOWED_COACH_INTENT_PROMPTS: Record<string, string> = {
   "adjust-workout": "Can you help me adapt today's scheduled workout to my current time and energy level?",
@@ -33,6 +33,23 @@ export function parseCoachStreamLine(line: string): ProcessStreamEventResult | n
   }
 }
 
+function rememberChat(id: string | null) {
+  try {
+    if (id) localStorage.setItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY, id);
+    else localStorage.removeItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY);
+  } catch {
+    // The current chat still works when browser storage is blocked.
+  }
+}
+
+function savedChat() {
+  try {
+    return localStorage.getItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function useCoachChat() {
   const searchParams = useSearchParams();
   const intent = searchParams?.get("intent");
@@ -46,25 +63,26 @@ export function useCoachChat() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [isLoadingConversations, setIsLoadingConversations] = useState(true);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
+  const activeRequest = useRef<AbortController | null>(null);
+  const historyRequest = useRef<AbortController | null>(null);
   const accumulatedRef = useRef<string>("");
   const msgIdCounter = useRef(1);
 
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  useEffect(() => () => {
+    activeRequest.current?.abort();
+    historyRequest.current?.abort();
   }, []);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages, isStreaming, scrollToBottom]);
 
   // Load conversation messages by ID
   const loadConversation = useCallback(async (convId: string) => {
+    historyRequest.current?.abort();
+    const request = new AbortController();
+    historyRequest.current = request;
     try {
       setIsLoadingMessages(true);
-      const res = await fetch(`/api/coach/conversations/${convId}`);
+      const res = await fetch(`/api/coach/conversations/${convId}`, { signal: request.signal });
       if (!res.ok) {
         throw new Error("Failed to load conversation");
       }
@@ -73,9 +91,7 @@ export function useCoachChat() {
         const conv = data.data.conversation;
         setActiveConversationId(conv._id);
         setActiveTitle(conv.title || "Consultation");
-        if (typeof window !== "undefined") {
-          localStorage.setItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY, conv._id);
-        }
+        rememberChat(conv._id);
 
         if (Array.isArray(conv.messages) && conv.messages.length > 0) {
           const mappedMessages: ChatMessage[] = conv.messages.map(
@@ -94,11 +110,12 @@ export function useCoachChat() {
         }
       }
     } catch {
-      toast.error("Could not load conversation messages");
-      setActiveConversationId(null);
-      setMessages([DEFAULT_WELCOME_MESSAGE]);
+      if (!request.signal.aborted) toast.error("Could not open that chat. Try again from history.");
     } finally {
-      setIsLoadingMessages(false);
+      if (historyRequest.current === request && !request.signal.aborted) {
+        historyRequest.current = null;
+        setIsLoadingMessages(false);
+      }
     }
   }, []);
 
@@ -107,16 +124,14 @@ export function useCoachChat() {
     async function initConversations() {
       try {
         const res = await fetch("/api/coach/conversations");
-        if (!res.ok || ignore) return;
+        if (ignore) return;
+        if (!res.ok) throw new Error("Unable to load chat history");
         const data = await res.json();
         if (data.success && Array.isArray(data.data?.conversations) && !ignore) {
           const list: ConversationSummary[] = data.data.conversations;
           setConversations(list);
 
-          const storedId =
-            typeof window !== "undefined"
-              ? localStorage.getItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY)
-              : null;
+          const storedId = savedChat();
 
           if (storedId && list.some((c) => c._id === storedId)) {
             await loadConversation(storedId);
@@ -129,7 +144,7 @@ export function useCoachChat() {
           }
         }
       } catch {
-        // Quiet fallback
+        if (!ignore) setHistoryError(true);
       } finally {
         if (!ignore) {
           setIsLoadingConversations(false);
@@ -141,16 +156,15 @@ export function useCoachChat() {
     return () => {
       ignore = true;
     };
-  }, [loadConversation]);
+  }, [loadConversation, historyAttempt]);
 
   const handleNewChat = () => {
-    if (isStreaming) return;
+    if (activeRequest.current || isLoadingMessages) return;
     setActiveConversationId(null);
     setActiveTitle("New chat");
     setMessages([DEFAULT_WELCOME_MESSAGE]);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY);
-    }
+    setInput("");
+    rememberChat(null);
   };
 
   const handleDeleteConversation = async (convId: string, e: React.MouseEvent) => {
@@ -175,7 +189,9 @@ export function useCoachChat() {
 
   const handleSend = async (textToSend?: string) => {
     const prompt = (textToSend || input).trim();
-    if (!prompt || isStreaming) return;
+    if (!prompt || prompt.length > COACH_MESSAGE_LIMIT || activeRequest.current || isLoadingMessages || isLoadingConversations) return;
+    const request = new AbortController();
+    activeRequest.current = request;
 
     const currentTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userMsgId = `user-${msgIdCounter.current++}`;
@@ -219,6 +235,7 @@ export function useCoachChat() {
     try {
       const response = await fetch("/api/coach", {
         method: "POST",
+        signal: request.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: prompt,
@@ -228,6 +245,12 @@ export function useCoachChat() {
         }),
       });
 
+      if (response.status === 429) {
+        setInput((draft) => draft || prompt);
+        setMessages(cleanCurrentMessages.length ? cleanCurrentMessages : [DEFAULT_WELCOME_MESSAGE]);
+        toast.error("You’ve reached the message limit. Wait a moment and try again.");
+        return;
+      }
       if (!response.ok) {
         throw new Error("Failed to connect to AI Coach stream");
       }
@@ -236,9 +259,7 @@ export function useCoachChat() {
       if (headerConvId && headerConvId !== activeConversationId) {
         turnConversationId = headerConvId;
         setActiveConversationId(headerConvId);
-        if (typeof window !== "undefined") {
-          localStorage.setItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY, headerConvId);
-        }
+        rememberChat(headerConvId);
       }
 
       if (!response.body) {
@@ -249,7 +270,8 @@ export function useCoachChat() {
       const decoder = new TextDecoder("utf-8");
       let lineBuffer = "";
 
-      while (true) {
+      let streamComplete = false;
+      while (!streamComplete) {
         const { done, value } = await reader.read();
         if (done) break;
         streamStarted = true;
@@ -263,6 +285,7 @@ export function useCoachChat() {
           if (!parsed) continue;
 
           if (parsed.done) {
+            streamComplete = true;
             break;
           }
 
@@ -300,9 +323,7 @@ export function useCoachChat() {
 
           if (parsed.conversationId) {
             setActiveConversationId(parsed.conversationId);
-            if (typeof window !== "undefined") {
-              localStorage.setItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY, parsed.conversationId);
-            }
+            rememberChat(parsed.conversationId);
           }
 
           if (parsed.title) {
@@ -315,19 +336,27 @@ export function useCoachChat() {
         }
       }
 
-      fetch("/api/coach/conversations")
+      void reader.cancel().catch(() => {});
+      if (!streamFailedWithErrorEvent && (!streamComplete || !accumulatedRef.current.trim())) {
+        throw new Error("Coach response ended early");
+      }
+
+      fetch("/api/coach/conversations", { signal: request.signal })
         .then((res) => res.json())
         .then((data) => {
           if (data.success && Array.isArray(data.data?.conversations)) {
             setConversations(data.data.conversations);
+            setHistoryError(false);
           }
         })
         .catch(() => {});
     } catch {
+      if (request.signal.aborted) return;
       if (!streamStarted && !streamFailedWithErrorEvent) {
         try {
           const jsonRes = await fetch("/api/ai/chat", {
             method: "POST",
+            signal: request.signal,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               message: prompt,
@@ -344,9 +373,7 @@ export function useCoachChat() {
             );
             if (data.data.conversationId) {
               setActiveConversationId(data.data.conversationId);
-              if (typeof window !== "undefined") {
-                localStorage.setItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY, data.data.conversationId);
-              }
+              rememberChat(data.data.conversationId);
             }
             if (data.data.title) {
               setActiveTitle(data.data.title);
@@ -355,6 +382,8 @@ export function useCoachChat() {
             throw new Error("No reply from AI service");
           }
         } catch {
+          if (request.signal.aborted) return;
+          setInput((draft) => draft || prompt);
           toast.error("AI Coach currently unavailable. Please try again shortly.");
           setMessages((prev) =>
             prev.map((msg) =>
@@ -362,7 +391,7 @@ export function useCoachChat() {
                 ? {
                     ...msg,
                     content:
-                      "I encountered a temporary connection issue. Please verify your GEMINI_API_KEY and try asking again.",
+                      "The coach is temporarily unavailable. Your message is ready to try again.",
                   }
                 : msg
             )
@@ -384,12 +413,16 @@ export function useCoachChat() {
         );
       }
     } finally {
-      setIsStreaming(false);
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
+        if (!request.signal.aborted) setIsStreaming(false);
+      }
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229 &&
+      !window.matchMedia("(pointer: coarse)").matches) {
       e.preventDefault();
       handleSend();
     }
@@ -405,9 +438,12 @@ export function useCoachChat() {
     isStreaming,
     isLoadingConversations,
     isLoadingMessages,
-    sidebarOpen,
-    setSidebarOpen,
-    messagesEndRef,
+    historyError,
+    retryHistory: () => {
+      setHistoryError(false);
+      setIsLoadingConversations(true);
+      setHistoryAttempt((attempt) => attempt + 1);
+    },
     loadConversation,
     handleNewChat,
     handleDeleteConversation,

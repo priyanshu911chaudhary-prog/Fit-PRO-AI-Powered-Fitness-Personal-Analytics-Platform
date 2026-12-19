@@ -27,7 +27,7 @@ Before deploying to production, the following external infrastructure must be pr
    - Used by BullMQ for background queues (email, notification, leaderboard) and for atomic rate limiting.
 3. **Google Gemini AI API Key**:
    - Valid API key from [Google AI Studio](https://aistudio.google.com/) configured in `GEMINI_API_KEY`.
-   - Model name configured in `GEMINI_MODEL` (e.g. `gemini-3.5-flash`).
+   - Generation model configured in `GEMINI_MODEL`. The default is `gemini-3.8-flash`. [Gemini model catalog](https://ai.google.dev/gemini-api/docs/models)
 4. **Email Delivery (Mailtrap HTTPS API)**:
    - Mailtrap transactional stream API token configured in `MAILTRAP_API_TOKEN`.
    - Domain must have verified SPF, DKIM, and DMARC DNS records.
@@ -101,6 +101,7 @@ If deploying directly to virtual machines or systemd without Docker:
 
 ```bash
 # Terminal 1: Run Next.js Application Server
+NODE_ENV=production node dist/bootstrap-catalogs.cjs
 NODE_ENV=production PORT=3000 node .next/standalone/server.js
 
 # Terminal 2: Run BullMQ Background Worker
@@ -111,20 +112,11 @@ NODE_ENV=production node dist/worker.cjs
 
 ## 5. Catalog Seeding & Database Initialization
 
-On initial database setup, seed the food and exercise movement catalogs:
+The production Docker entry points initialize the curated food and exercise catalogs before starting the server. They use the application's runtime `MONGODB_URI` and insert missing canonical entries. Existing catalog documents and activity logs keep their IDs. The `seed:exercises` and `seed:meals` commands are available for deliberate reconciliation of legacy entries.
 
-```bash
-# Seed 300+ standard exercise movements (idempotent upsert)
-npm run seed:exercises
+After deploy, request `/api/foods?limit=1` and `/api/exercises?limit=1` and check each response's `data.total`. A clean database should contain 366 foods and 312 exercises. Open Meal and Workout and save one entry from each picker to verify the stored catalog references.
 
-# Seed 360+ standard nutritional food items (idempotent upsert)
-npm run seed:meals
-
-# Or run both seeders in sequence
-npm run seed
-```
-
-*Note*: Seed scripts are strictly idempotent and use `findOneAndUpdate` with `upsert: true`. They can be safely re-run without duplicating records or resetting user data.
+Set `GEMINI_API_KEY` in Render for the coach and plan generation. Semantic retrieval setup is documented in [the AI coach guide](./ai-coach.md).
 
 ---
 
@@ -146,4 +138,3 @@ Before routing live traffic to the deployment:
 - [ ] `REDIS_URL` points to production Redis instance.
 - [ ] Both web app (`server.js`) and background worker (`dist/worker.cjs`) are running and healthy.
 - [ ] Health check endpoint `/api/admin/queues` returns status `200` with `redis.isReady: true`.
-

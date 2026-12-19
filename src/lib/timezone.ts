@@ -42,20 +42,36 @@ export function formatInTimezone(date: Date | string | number | undefined | null
   }
 }
 
-/**
- * Returns UTC Date range for the start and end of "today" in the specified timezone
- */
-export function getDayBoundsInTimezone(timeZone = "UTC", targetDate = new Date()): {
+/** Returns the UTC instants covering a local calendar day, including DST transitions. */
+export function getDayBoundsInTimezone(timeZone = "UTC", targetDate: Date | string = new Date()): {
   startOfDay: Date;
   endOfDay: Date;
   todayStr: string;
 } {
-  const todayStr = formatInTimezone(targetDate, timeZone);
-  const [year, month, day] = todayStr.split("-").map(Number);
+  const todayStr = typeof targetDate === "string" ? targetDate : formatInTimezone(targetDate, timeZone);
+  const midnight = Date.parse(`${todayStr}T00:00:00Z`);
+  const dayMs = 24 * 60 * 60 * 1000;
+  if (timeZone === "UTC") {
+    return { startOfDay: new Date(midnight), endOfDay: new Date(midnight + dayMs - 1), todayStr };
+  }
 
-  // Approximate UTC window covering the entire timezone day (-14 to +14 offset)
-  const startOfDay = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0) - 14 * 60 * 60 * 1000);
-  const endOfDay = new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999) + 14 * 60 * 60 * 1000);
+  const formatter = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const tomorrowStr = new Date(midnight + dayMs).toISOString().slice(0, 10);
 
-  return { startOfDay, endOfDay, todayStr };
+  function findBoundary(date: string, nominalMidnight: number) {
+    let low = nominalMidnight - dayMs;
+    let high = nominalMidnight + dayMs;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (formatter.format(middle) < date) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  return {
+    startOfDay: new Date(findBoundary(todayStr, midnight)),
+    endOfDay: new Date(findBoundary(tomorrowStr, midnight + dayMs) - 1),
+    todayStr,
+  };
 }

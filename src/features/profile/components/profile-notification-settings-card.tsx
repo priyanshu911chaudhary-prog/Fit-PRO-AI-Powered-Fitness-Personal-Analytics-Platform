@@ -16,7 +16,7 @@ import {
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
@@ -250,26 +250,13 @@ export function ProfileNotificationSettingsCard() {
 
   return (
     <Card id="notifications" className="border-border/70 bg-card  shadow-sm overflow-hidden">
-      <CardHeader className="border-b border-border/60 bg-muted/20 pb-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400">
-              <Bell className="size-5" />
-            </div>
-            <div>
-              <CardTitle className="text-base font-bold font-heading text-foreground">
-                Smart Fitness Nudges & Reminders
-              </CardTitle>
-              <CardDescription className="text-xs text-muted-foreground">
-                Personalized, non-judgmental habit nudges powered by BullMQ background evaluation.
-              </CardDescription>
-            </div>
-          </div>
+      <CardHeader className="border-b border-border pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold tracking-tight">Notifications</h2>
           <Button
             size="sm"
             onClick={handleSave}
             disabled={isSaving}
-            className="h-8 gap-1.5 text-xs bg-emerald-500 hover:bg-emerald-600 text-black font-semibold shadow-xs"
           >
             {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             Save Settings
@@ -277,7 +264,7 @@ export function ProfileNotificationSettingsCard() {
         </div>
       </CardHeader>
 
-      <CardContent className="p-6 space-y-6">
+      <CardContent className="space-y-4">
         {/* Master Switches */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="p-4 rounded-xl border border-border/60 bg-card/60 flex items-start justify-between gap-3">

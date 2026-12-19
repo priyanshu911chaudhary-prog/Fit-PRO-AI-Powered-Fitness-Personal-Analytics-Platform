@@ -2,7 +2,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { VESSELS } from "../lib/constants";
 import type { HydrationStats } from "../lib/calculations";
 
@@ -29,12 +28,17 @@ export function WaterIntakeForm({
   return (
     <Card>
       <CardContent className="grid items-center gap-8 py-3 md:grid-cols-2">
-        <div className="space-y-3">
-          <h2 className="text-lg font-semibold">Today’s water</h2>
-          <div><span data-testid="water-total" className="text-5xl font-medium tracking-tight">{total}</span>
-            <span className="ml-2 text-muted-foreground">/ {target} ml</span></div>
-          <Progress value={percentage} aria-label="Daily hydration goal" />
-          <p className="text-sm text-muted-foreground">{remaining ? remaining + " ml to your goal" : "Daily goal reached"}</p>
+        <div className="journal-hydration">
+          <div className="journal-hydration-ring" aria-label="Daily hydration goal" role="progressbar" aria-valuenow={percentage}
+            style={{ background: `conic-gradient(var(--primary) ${percentage}%, var(--card) 0)` }}>
+            <span>{percentage}%</span>
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold">Today’s water</h2>
+            <div><span data-testid="water-total" className="text-4xl font-semibold tracking-tight">{total}</span>
+              <span className="ml-2 text-muted-foreground">/ {target} ml</span></div>
+            <p className="text-sm text-muted-foreground">{remaining ? remaining + " ml to your goal" : "Daily goal reached"}</p>
+          </div>
         </div>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">

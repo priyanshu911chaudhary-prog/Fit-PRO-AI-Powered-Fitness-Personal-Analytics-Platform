@@ -2,8 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, Scale, Plus } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowUpRight, Scale, Plus } from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -37,14 +37,11 @@ export function BiometricProgressionCard({
   metricDelta,
 }: BiometricProgressionCardProps) {
   return (
-    <Card className="lg:col-span-8 border-border/70 bg-card  shadow-lg relative overflow-hidden">
-      <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-3 border-b border-border/40">
-        <div>
-          <div className="flex items-center gap-2">
-            <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-              <Activity className="size-4 text-emerald-700 dark:text-emerald-400" />
-              Measurement history
-            </CardTitle>
+    <Card className="gap-0">
+      <CardHeader className="gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold tracking-tight">Measurement history</h2>
             {metricDelta && (
               <Badge
                 variant="outline"
@@ -62,19 +59,16 @@ export function BiometricProgressionCard({
               </Badge>
             )}
           </div>
-          <CardDescription className="text-xs text-muted-foreground mt-0.5">
-            {chartMetric === "weight"
-              ? "Your recorded weight over time"
-              : "Your recorded BMI over time"}
-          </CardDescription>
+          <Link href="/bmi" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+            Add measurement <ArrowUpRight size={15} aria-hidden="true" />
+          </Link>
         </div>
 
-        {/* Chart Control Suite */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Metric Switcher */}
-          <div className="flex items-center rounded-lg border border-border/70 bg-background/50 p-0.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+          <div role="group" aria-label="Measurement" className="journal-segments">
             <button
               type="button"
+              aria-pressed={chartMetric === "weight"}
               onClick={() => onChartMetricChange("weight")}
               className={cn(
                 "px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer",
@@ -87,6 +81,7 @@ export function BiometricProgressionCard({
             </button>
             <button
               type="button"
+              aria-pressed={chartMetric === "bmi"}
               onClick={() => onChartMetricChange("bmi")}
               className={cn(
                 "px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer",
@@ -99,35 +94,24 @@ export function BiometricProgressionCard({
             </button>
           </div>
 
-          {/* Range Filters */}
-          <div className="flex items-center rounded-lg border border-border/70 bg-background/50 p-0.5">
+          <div role="group" aria-label="Date range" className="journal-segments">
             {(["7d", "30d", "all"] as const).map((r) => (
               <button
                 key={r}
                 type="button"
+                aria-pressed={timeRange === r}
                 onClick={() => onTimeRangeChange(r)}
                 className={cn(
-                  "px-2 py-1 rounded-md text-xs font-mono uppercase font-semibold transition-all cursor-pointer",
+                  "px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer",
                   timeRange === r
-                    ? "bg-muted text-foreground shadow-xs"
+                    ? "bg-card text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                {r}
+                {r === "all" ? "All time" : r.toUpperCase()}
               </button>
             ))}
           </div>
-
-          <Link
-            href="/bmi"
-            className={cn(
-              buttonVariants({ variant: "ghost", size: "sm" }),
-              "text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 h-7 px-2"
-            )}
-          >
-            Log Entry
-            <ArrowRight className="size-3.5 ml-1" />
-          </Link>
         </div>
       </CardHeader>
 
@@ -143,12 +127,12 @@ export function BiometricProgressionCard({
                   <linearGradient id="telemetryGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop
                       offset="5%"
-                      stopColor={chartMetric === "weight" ? "#10b981" : "#06b6d4"}
+                      stopColor={chartMetric === "weight" ? "var(--chart-1)" : "var(--chart-3)"}
                       stopOpacity={0.3}
                     />
                     <stop
                       offset="95%"
-                      stopColor={chartMetric === "weight" ? "#10b981" : "#06b6d4"}
+                      stopColor={chartMetric === "weight" ? "var(--chart-1)" : "var(--chart-3)"}
                       stopOpacity={0}
                     />
                   </linearGradient>
@@ -184,7 +168,7 @@ export function BiometricProgressionCard({
                               className="size-2 rounded-full"
                               style={{
                                 backgroundColor:
-                                  chartMetric === "weight" ? "#10b981" : "#06b6d4",
+                                  chartMetric === "weight" ? "var(--chart-1)" : "var(--chart-3)",
                               }}
                             />
                             <span className="text-sm font-bold font-mono text-foreground">
@@ -201,17 +185,17 @@ export function BiometricProgressionCard({
                   type="monotone"
                   dataKey={chartMetric}
                   name={chartMetric === "weight" ? "Weight (kg)" : "BMI"}
-                  stroke={chartMetric === "weight" ? "#10b981" : "#06b6d4"}
+                  stroke={chartMetric === "weight" ? "var(--chart-1)" : "var(--chart-3)"}
                   strokeWidth={2.5}
                   dot={{
                     r: 3.5,
-                    fill: chartMetric === "weight" ? "#10b981" : "#06b6d4",
+                    fill: chartMetric === "weight" ? "var(--chart-1)" : "var(--chart-3)",
                     strokeWidth: 2,
                     stroke: "#0B0F0E",
                   }}
                   activeDot={{
                     r: 6,
-                    fill: chartMetric === "weight" ? "#10b981" : "#06b6d4",
+                    fill: chartMetric === "weight" ? "var(--chart-1)" : "var(--chart-3)",
                     stroke: "#fff",
                     strokeWidth: 2,
                   }}

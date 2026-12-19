@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { z } from "zod";
+import { JournalDatePicker } from "@/components/journal-date-picker";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
 import { normalizeDateOnly } from "@/lib/nutrition-engine";
@@ -20,7 +20,12 @@ import { WorkoutSetsBuilder } from "./workout-sets-builder";
 import { WorkoutHistoryList } from "./workout-history-list";
 
 export function WorkoutPageContent() {
-  const [activeTab, setActiveTab] = useState("log");
+  const date = z.iso.date().safeParse(useSearchParams().get("date")).data;
+  return <WorkoutJournal key={date} initialDate={date} />;
+}
+
+function WorkoutJournal({ initialDate }: { initialDate?: string }) {
+  const [activeTab, setActiveTab] = useState(initialDate ? "history" : "log");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const todayStr = normalizeDateOnly();
 
@@ -49,7 +54,7 @@ export function WorkoutPageContent() {
     handleUpdateSet,
     handleAdjustSet,
     resetWorkout,
-  } = useWorkoutBuilder();
+  } = useWorkoutBuilder(initialDate);
 
   const {
     selectedDate,
@@ -63,7 +68,7 @@ export function WorkoutPageContent() {
     handleNextDay,
     handleSetToday,
     handleDeleteLog,
-  } = useWorkoutHistory();
+  } = useWorkoutHistory(initialDate);
 
   const isToday = selectedDate === todayStr;
 
@@ -135,76 +140,27 @@ export function WorkoutPageContent() {
         historyCount={allHistory.length > 0 ? allHistory.length : history.length}
       />
 
-      {/* 2. Date Navigation & Context Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3.5 rounded-2xl border border-border/70 bg-card ">
-        <div className="flex items-center gap-2">
-          <CalendarIcon className="size-4 text-emerald-700 dark:text-emerald-400" />
-          <span className="text-xs font-semibold text-foreground">Selected Workout Day:</span>
-          <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-            {isToday ? "Today" : selectedDate}
-          </span>
-          {isToday && (
-            <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-              LIVE
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 self-end sm:self-center">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={handlePrevDay}
-            className="size-8 text-muted-foreground hover:text-foreground cursor-pointer"
-            aria-label="Previous day"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-
-          <Input
-            id="workout-date-picker"
-            type="date"
-            value={selectedDate}
-            onChange={(e) => e.target.value && handleDateChange(e.target.value)}
-            className="w-36 h-8 text-xs font-mono bg-background/60 border-border/70 text-foreground px-2"
-          />
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleSetToday}
-            disabled={isToday}
-            className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-          >
-            <Clock className="size-3 mr-1" />
-            Today
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={handleNextDay}
-            className="size-8 text-muted-foreground hover:text-foreground cursor-pointer"
-            aria-label="Next day"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      </div>
+      <JournalDatePicker
+        id="workout-date-picker"
+        label="Workout date"
+        date={selectedDate}
+        isToday={isToday}
+        onChange={handleDateChange}
+        onPrevious={handlePrevDay}
+        onNext={handleNextDay}
+        onToday={handleSetToday}
+      />
 
       {/* 3. Daily training Summary & Telemetry HUD Strip */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-mono uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-emerald-400" />
+          <h3 className="text-base font-semibold tracking-tight">
+
             Daily training • {isToday ? "Today" : selectedDate}
           </h3>
           <span className="text-xs font-mono text-muted-foreground">
-            {history.length} {history.length === 1 ? "committed session" : "committed sessions"}
-            {workoutExercises.length > 0 && ` • ${workoutExercises.length} staged in draft`}
+            {history.length} {history.length === 1 ? "logged workout" : "logged workouts"}
+            {workoutExercises.length > 0 && ` • ${workoutExercises.length} in your draft`}
           </span>
         </div>
 
@@ -219,23 +175,22 @@ export function WorkoutPageContent() {
       <div className="space-y-6">
         {/* TAB 1: LOG WORKOUT */}
         <TabsContent value="log" className="space-y-6 mt-0">
-          <form onSubmit={handleSubmitWorkout}>
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Left Column (5 cols): Session Parameters & Exercise Catalog */}
-              <div className="lg:col-span-5 space-y-6">
-                <WorkoutSessionOverview
-                  date={date}
-                  onDateChange={(newDate) => {
-                    setDate(newDate);
-                    setSelectedDate(newDate);
-                  }}
-                  workoutType={workoutType}
-                  onWorkoutTypeChange={setWorkoutType}
-                  duration={duration}
-                  onDurationChange={setDuration}
-                />
-
+          <form onSubmit={handleSubmitWorkout} className="space-y-6">
+              <section aria-label="Session and movement catalog">
                 <ExerciseMovementCatalog
+                  setup={
+                    <WorkoutSessionOverview
+                      date={date}
+                      onDateChange={(newDate) => {
+                        setDate(newDate);
+                        setSelectedDate(newDate);
+                      }}
+                      workoutType={workoutType}
+                      onWorkoutTypeChange={setWorkoutType}
+                      duration={duration}
+                      onDurationChange={setDuration}
+                    />
+                  }
                   filteredCatalog={filteredCatalog}
                   searchQuery={searchQuery}
                   onSearchQueryChange={setSearchQuery}
@@ -243,10 +198,8 @@ export function WorkoutPageContent() {
                   onSelectedMuscleChange={setSelectedMuscle}
                   onAddExercise={handleAddExerciseToWorkout}
                 />
-              </div>
+              </section>
 
-              {/* Right Column (7 cols): Staged Exercises & Working Sets Ledger */}
-              <div className="lg:col-span-7 space-y-4">
                 <WorkoutSetsBuilder
                   workoutExercises={workoutExercises}
                   totalVolumeTonnage={stagedVolumeTonnage}
@@ -259,8 +212,6 @@ export function WorkoutPageContent() {
                   onRemoveExercise={handleRemoveExercise}
                   onSubmit={handleSubmitWorkout}
                 />
-              </div>
-            </div>
           </form>
         </TabsContent>
 

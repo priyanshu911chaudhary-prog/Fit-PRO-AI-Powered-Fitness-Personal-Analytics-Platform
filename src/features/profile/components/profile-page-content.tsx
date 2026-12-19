@@ -58,7 +58,7 @@ export function ProfilePageContent() {
   }
 
   return (
-    <div className="container mx-auto max-w-6xl px-4 py-8 space-y-8">
+    <div className="container mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
       {/* 1. Header Banner */}
       <ProfileHeader />
 

@@ -1,0 +1,70 @@
+name: fit-pro
+
+x-app: &app
+  image: fit-pro:demo
+  restart: unless-stopped
+  env_file: .env.production
+  environment:
+    NODE_ENV: production
+    APP_URL: https://${PUBLIC_HOST:?Set PUBLIC_HOST to your DNS hostname}
+    REDIS_URL: redis://redis:6379
+    MONGODB_URI: ${MONGODB_URI:?Set the Atlas connection string}
+    EMAIL_PROVIDER: mailtrap
+    EMAIL_FROM: ${EMAIL_FROM:?Set the verified sender}
+    MAILTRAP_API_TOKEN: ${MAILTRAP_API_TOKEN:?Set the sending token}
+    ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set the access token secret}
+    REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Set the refresh token secret}
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  web:
+    <<: *app
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.cjs"]
+    stop_grace_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - queues:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  queues:
+  tls:
+  caddy_config:

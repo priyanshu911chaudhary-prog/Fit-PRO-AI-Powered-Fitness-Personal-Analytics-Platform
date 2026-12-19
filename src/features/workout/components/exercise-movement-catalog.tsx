@@ -9,6 +9,7 @@ import { MUSCLE_GROUPS } from "../lib/constants";
 import type { ExerciseItem } from "../types";
 
 interface ExerciseMovementCatalogProps {
+  setup: React.ReactNode;
   filteredCatalog: ExerciseItem[];
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
@@ -18,6 +19,7 @@ interface ExerciseMovementCatalogProps {
 }
 
 export function ExerciseMovementCatalog({
+  setup,
   filteredCatalog,
   searchQuery,
   onSearchQueryChange,
@@ -28,7 +30,7 @@ export function ExerciseMovementCatalog({
   return (
     <Card className="border-border/70 bg-card  shadow-lg">
       <CardHeader className="pb-3 border-b border-border/40">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
             <Search className="size-4 text-cyan-700 dark:text-cyan-400" />
             Movement Catalog
@@ -38,7 +40,7 @@ export function ExerciseMovementCatalog({
           </Badge>
         </div>
 
-        {/* Search & Muscle Group Chips */}
+        {setup}
         <div className="pt-2 space-y-2.5">
           <div className="relative">
             <Search className="absolute left-3 top-2.5 size-3.5 text-muted-foreground" />
@@ -49,11 +51,12 @@ export function ExerciseMovementCatalog({
               className="pl-8 text-xs h-8 bg-background/50 border-border/70 text-foreground"
             />
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1 text-xs">
+          <div className="flex flex-wrap gap-1.5 text-xs">
             {MUSCLE_GROUPS.map((mg) => (
               <button
                 key={mg.id}
                 type="button"
+                aria-pressed={selectedMuscle === mg.id}
                 onClick={() => onSelectedMuscleChange(mg.id)}
                 className={cn(
                   "px-2.5 py-1 rounded-md border shrink-0 transition-all cursor-pointer font-medium",
@@ -69,8 +72,8 @@ export function ExerciseMovementCatalog({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-3">
-        <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+      <CardContent>
+        <div role="region" aria-label="Movement results" tabIndex={0} className="journal-catalog-results">
           {filteredCatalog.length === 0 ? (
             <div className="py-8 text-center text-xs text-muted-foreground">
               No movements found matching query.

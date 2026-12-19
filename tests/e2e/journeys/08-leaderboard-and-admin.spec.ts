@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { E2ETestContext } from "../fixtures/test-context";
+import { setAuthCookies } from "../fixtures/auth-helpers";
 import { LeaderboardSettings } from "@/models/leaderboardSettings";
 
 test.describe("Journey 08: Leaderboard Privacy and Administrative Controls", () => {
@@ -12,6 +13,25 @@ test.describe("Journey 08: Leaderboard Privacy and Administrative Controls", () 
 
   test.afterAll(async () => {
     await ctx.cleanup();
+  });
+
+  test("edits leaderboard settings inline and preserves unrelated goals", async ({ page, context, baseURL }) => {
+    const { user, accessToken, refreshToken } = await ctx.createTestUser({ hasProfile: true });
+    await setAuthCookies(context, baseURL!, accessToken, refreshToken);
+    await page.goto("/leaderboard");
+    const toggle = page.getByRole("button", { name: "Settings & goals" });
+    await toggle.click();
+    const panel = page.getByRole("region", { name: "Settings & goals" });
+    await expect(panel.getByLabel("Public display name")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await panel.getByLabel("Public display name").fill("Training Partner");
+    await panel.getByRole("button", { name: "Save settings" }).click();
+    await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
+    const settings = await LeaderboardSettings.findOne({ user: user._id });
+    expect(settings?.displayName).toBe("Training Partner");
+    expect(settings?.optIn).toBe(false);
+    expect(settings?.pendingGoalsEffectiveWeekStart).toBeUndefined();
   });
 
   test("opted-out users are removed from public rankings and marked ineligible", async ({ baseURL }) => {

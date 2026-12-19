@@ -31,5 +31,11 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "scratch"]
+  "exclude": [
+    "node_modules",
+    "scratch",
+    // The live landing code is checked through the app page import. Unmounted drafts stay outside the build graph.
+    "src/features/home/brand-button.ts",
+    "src/features/home/components"
+  ]
 }

@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useCallback } from "react";
 import { toast } from "sonner";
+import { normalizeDateOnly } from "@/lib/nutrition-engine";
 import type { ExerciseItem, WorkoutExerciseEntry } from "../types";
 import {
   calculateVolumeTonnage,
@@ -9,16 +10,12 @@ import {
   calculateEstimatedCaloriesBurn,
 } from "../lib/calculations";
 
-export function useWorkoutBuilder() {
+export function useWorkoutBuilder(initialDate?: string) {
   const [workoutType, setWorkoutType] = useState("Chest & Triceps");
   const [duration, setDuration] = useState<number>(50);
   const [workoutExercises, setWorkoutExercises] = useState<WorkoutExerciseEntry[]>([]);
 
-  const [date, setDate] = useState<string>(() => {
-    const now = new Date();
-    const offset = now.getTimezoneOffset() * 60_000;
-    return new Date(now.getTime() - offset).toISOString().slice(0, 10);
-  });
+  const [date, setDate] = useState<string>(() => initialDate ?? normalizeDateOnly());
 
   const totalVolumeTonnage = useMemo(() => {
     return calculateVolumeTonnage(workoutExercises);

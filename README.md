@@ -51,6 +51,7 @@ npm run build
 
 - **[Configuration Guide](docs/configuration.md)**: Environment variable definitions, test database safety, email providers, and troubleshooting.
 - **[Deployment Runbook](docs/deployment.md)**: Production prerequisites, container builds, system architecture, catalog seeding, and deployment verification checklist.
+- **[AI Coach and Plans](docs/ai-coach.md)** carries the AI architecture, semantic retrieval setup, and feature roadmap.
 
 ---
 
@@ -102,9 +103,9 @@ All API endpoints return a standardized, uniform response envelope:
 | **Meal** | `GET` | `/api/meal` | Yes | Paginated meal history |
 | **Meal** | `POST` | `/api/meal` | Yes | Logs meal calculating calories/macros server-side |
 | **Meal** | `DELETE`| `/api/meal/[id]` | Yes | Deletes logged meal (Owner-restricted) |
-| **AI** | `POST` | `/api/workout/ai/generate` | Yes | Generates 7-day workout split; deactivates previous plans |
+| **AI** | `POST` | `/api/workout/ai/generate` | Yes | Generates a three-day workout plan from the exercise catalog |
 | **AI** | `GET` | `/api/workout/ai/savedplan` | Yes | Retrieves current active workout plan |
-| **AI** | `POST` | `/api/meal/ai/generate` | Yes | Generates daily meal plan; deactivates previous plans |
+| **AI** | `POST` | `/api/meal/ai/generate` | Yes | Generates a three-day meal plan with catalog-based nutrition |
 | **AI** | `GET` | `/api/meal/ai/savedplan` | Yes | Retrieves current active meal plan |
 | **AI** | `POST` | `/api/ai/chat` | Yes | Legacy JSON AI Chat endpoint |
 | **AI** | `POST` | `/api/coach` | Yes | High-performance real-time SSE streaming coach endpoint |

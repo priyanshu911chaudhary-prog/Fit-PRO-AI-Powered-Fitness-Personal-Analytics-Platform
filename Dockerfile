@@ -38,7 +38,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/dist ./dist
-COPY --chown=nextjs:nodejs deploy/render-start.mjs ./render-start.mjs
+COPY --chown=nextjs:nodejs deploy/render-start.mjs deploy/catalog-start.mjs ./
 
 COPY --from=runtime-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 
@@ -46,4 +46,4 @@ USER nextjs
 
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+CMD ["node", "catalog-start.mjs"]

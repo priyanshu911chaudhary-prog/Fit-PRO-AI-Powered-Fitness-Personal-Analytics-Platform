@@ -47,23 +47,23 @@ export class NotificationService {
     const timezone = preferences.timezone || "Asia/Kolkata";
 
     // Resolve event date deterministically from params.date, log entity, or current time
-    let targetDate = new Date();
+    let targetDate: Date | string = new Date();
     if (params.date) {
-      targetDate = new Date(`${params.date}T12:00:00Z`);
+      targetDate = params.date;
     } else if (params.logId) {
       if (eventType === "water") {
         const log = await WaterLog.findById(params.logId).select("date");
         if (log?.date) targetDate = log.date;
       } else if (eventType === "meal") {
         const log = await MealLog.findById(params.logId).select("consumedDate");
-        if (log?.consumedDate) targetDate = new Date(`${log.consumedDate}T12:00:00Z`);
+        if (log?.consumedDate) targetDate = log.consumedDate;
       } else if (eventType === "workout") {
         const log = await WorkoutLog.findById(params.logId).select("date");
-        if (log?.date) targetDate = new Date(`${log.date}T12:00:00Z`);
+        if (log?.date) targetDate = log.date;
       }
     }
 
-    const localDate = params.date || formatInTimezone(targetDate, timezone);
+    const localDate = typeof targetDate === "string" ? targetDate : formatInTimezone(targetDate, timezone);
     const targets = await resolveUserTargets(userId);
 
     // Compute verified current activity totals from MongoDB for the evaluated local day

@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import type { WorkoutLogRecord, DailyWorkoutSummary } from "../types";
 import { normalizeDateOnly, shiftCalendarDay } from "@/lib/nutrition-engine";
 
-export function useWorkoutHistory() {
-  const [selectedDate, setSelectedDate] = useState<string>(() => normalizeDateOnly());
+export function useWorkoutHistory(initialDate?: string) {
+  const [selectedDate, setSelectedDate] = useState<string>(() => initialDate ?? normalizeDateOnly());
   const [history, setHistory] = useState<WorkoutLogRecord[]>([]);
   const [allHistory, setAllHistory] = useState<WorkoutLogRecord[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);

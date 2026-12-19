@@ -17,12 +17,16 @@ const emptyServerOnlyPlugin: Plugin = {
 
 async function run() {
   await build({
-    entryPoints: [path.resolve(process.cwd(), "src/workers/index.ts")],
+    entryPoints: {
+      worker: "src/workers/index.ts",
+      "bootstrap-catalogs": "scripts/bootstrap-catalogs.ts",
+    },
     bundle: true,
     platform: "node",
     target: "node24",
     format: "cjs",
-    outfile: path.resolve(process.cwd(), "dist/worker.cjs"),
+    outdir: "dist",
+    outExtension: { ".js": ".cjs" },
     alias: {
       "@": path.resolve(process.cwd(), "src"),
     },
@@ -30,7 +34,7 @@ async function run() {
     packages: "external",
     sourcemap: true,
   });
-  console.log("Worker built successfully to dist/worker.cjs");
+  console.log("Worker and catalog bootstrap built to dist/");
 }
 
 run().catch((err) => {

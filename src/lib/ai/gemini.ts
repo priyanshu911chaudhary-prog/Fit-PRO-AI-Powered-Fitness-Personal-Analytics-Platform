@@ -1,7 +1,10 @@
-import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
-import { env } from "../env";
-import { logger } from "../logger";
+import { ApiError } from "@/lib/api/api-error";
+import { getCachedExerciseCatalog, getCachedFoodCatalog } from "@/lib/catalog/cached-catalog";
+import { catalogExercises } from "@/lib/catalog/exercise-catalog-data";
+import { catalogFoods } from "@/lib/catalog/food-catalog-data";
+import { calculateItemNutrients } from "@/lib/nutrition-engine";
+import { getGenAIClient, withGeminiFallback } from "./client";
 
 export const aiWorkoutPlanSchema = z.object({
   planName: z.string().min(1),
@@ -70,187 +73,122 @@ export interface AICoachContext {
   recentMeals?: Array<{ title: string; totalCalories: number }>;
 }
 
-function getGenAIClient(): GoogleGenAI {
-  if (!env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is not configured on this server");
-  }
-  return new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-}
-
-/**
- * Wraps a promise with a bounded execution timeout to prevent hanging worker threads.
- */
-async function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  errorMessage: string
-): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(errorMessage)), timeoutMs);
-  });
-
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timer) clearTimeout(timer);
-  });
-}
-
 export const HEALTH_DISCLAIMER =
   "⚠️ Medical Disclaimer: I am an AI fitness assistant, not a doctor, licensed dietitian, or certified medical professional. The recommendations provided are for general wellness purposes only. Please consult a qualified physician before starting any new diet or intense exercise regimen.";
 
-/**
- * Provider interface for plan generation
- */
+type WorkoutPlanProfile = { fitnessGoal: string; equipmentAvailable?: string[]; experienceLevel?: string };
+type MealPlanProfile = { fitnessGoal: string; dietaryPreference?: string };
+
 export interface AIPlanProvider {
-  generateWorkoutPlan(profile: {
-    fitnessGoal: string;
-    equipmentAvailable?: string[];
-    experienceLevel?: string;
-  }): Promise<string>;
-
-  generateMealPlan(profile: {
-    fitnessGoal: string;
-    dietaryPreference?: string;
-  }): Promise<string>;
+  generateWorkoutPlan(profile: WorkoutPlanProfile, signal?: AbortSignal): Promise<string>;
+  generateMealPlan(profile: MealPlanProfile, signal?: AbortSignal): Promise<string>;
 }
 
-/**
- * Live Google GenAI plan generation provider
- */
+const selectionHeader = { planName: z.string().trim().min(1).max(120) };
+const workoutSelection = z.object({
+  ...selectionHeader,
+  schedule: z.array(z.object({
+    exercises: z.array(z.object({
+      id: z.number().int().nonnegative(),
+      sets: z.number().int().min(1).max(5),
+      reps: z.number().int().min(1).max(50),
+    })).min(1).max(8),
+  })).length(3),
+});
+const mealSelection = z.object({
+  ...selectionHeader,
+  schedule: z.array(z.object({
+    meals: z.array(z.object({
+      id: z.number().int().nonnegative(),
+      portions: z.number().min(0.25).max(3),
+    })).min(3).max(12),
+  })).length(3),
+});
+
+async function generateSelection<Selection, Plan>(
+  operation: string,
+  schema: z.ZodType<Selection>,
+  instruction: string,
+  data: object,
+  assemble: (selection: Selection) => Plan,
+  signal?: AbortSignal,
+) {
+  const ai = getGenAIClient();
+  const timeout = AbortSignal.timeout(40000);
+  return withGeminiFallback(operation, signal ? AbortSignal.any([signal, timeout]) : timeout, async (model, abortSignal) => {
+    const answer = await ai.models.generateContent({
+      model,
+      contents: JSON.stringify(data),
+      config: {
+        systemInstruction: instruction,
+        responseMimeType: "application/json",
+        responseJsonSchema: z.toJSONSchema(schema, { target: "draft-7" }),
+        maxOutputTokens: 4096,
+        abortSignal,
+      },
+    });
+    return JSON.stringify(assemble(schema.parse(JSON.parse(answer.text || ""))));
+  });
+}
+
 class GoogleGenAIPlanProvider implements AIPlanProvider {
-  async generateWorkoutPlan(profile: {
-    fitnessGoal: string;
-    equipmentAvailable?: string[];
-    experienceLevel?: string;
-  }): Promise<string> {
-    const ai = getGenAIClient();
-    const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash";
-    const fallbackModel = "gemini-3.1-flash-lite";
-
-    const prompt = `
-You are a professional fitness coach. Create a 3-day workout plan for a user with the following profile:
-- Fitness Goal: ${profile.fitnessGoal}
-- Equipment Available: ${(profile.equipmentAvailable || ["bodyweight"]).join(", ")}
-- Experience Level: ${profile.experienceLevel || "beginner"}
-
-Output ONLY valid JSON matching this schema with NO markdown code fences and no conversational filler:
-{
-  "planName": "string",
-  "schedule": [
-    {
-      "day": "Day 1",
-      "exercises": [
-        { "name": "Exact exercise name", "sets": 3, "reps": 12 }
-      ]
-    }
-  ]
-}
-Ensure exercise names use standard gym or bodyweight fitness terminology (e.g., Push-ups, Squats, Plank).
-`;
-
-    let attempts = 0;
-    while (attempts < 3) {
-      attempts++;
-      const currentModel = attempts === 1 ? primaryModel : fallbackModel;
-      try {
-        const response = await withTimeout(
-          ai.models.generateContent({
-            model: currentModel,
-            contents: prompt,
-            config: {
-              responseMimeType: "application/json",
-            },
+  async generateWorkoutPlan(profile: WorkoutPlanProfile, signal?: AbortSignal): Promise<string> {
+    const allowedEquipment = new Set(["bodyweight", ...(profile.equipmentAvailable ?? [])]);
+    const curated = new Set(catalogExercises.map(({ name }) => name));
+    const options = (await getCachedExerciseCatalog()).filter((exercise) =>
+      curated.has(exercise.name) && allowedEquipment.has(exercise.equipment),
+    );
+    if (options.length === 0) throw new ApiError(503, "The exercise catalog is unavailable.");
+    return generateSelection("workout_plan", workoutSelection,
+      "Create a three-day general fitness plan from the supplied exercises. Select exercises by their listed integer IDs, including ID 0 if useful. Match volume to the user's experience and avoid extreme workload or medical advice.",
+      { profile, options: options.map(({ name, category, targetMuscle, equipment }, id) => ({ id, name, category, targetMuscle, equipment })) },
+      ({ planName, schedule }) => ({
+        planName,
+        schedule: schedule.map(({ exercises }, index) => ({
+          day: "Day " + (index + 1),
+          exercises: exercises.map(({ id, sets, reps }) => {
+            const item = options[id];
+            if (!item) throw new Error("Exercise is outside the user's equipment catalog");
+            return { name: item.name, sets, reps };
           }),
-          25000,
-          `AI Workout plan generation timed out after 25s with ${currentModel}`
-        );
-
-        return response.text || "";
-      } catch (err: unknown) {
-        logger.warn(`AI Workout plan generation attempt ${attempts} with ${currentModel} failed:`, {
-          error: err instanceof Error ? err.message : String(err),
-        });
-        if (attempts >= 3) {
-          throw new Error("Failed to generate a valid workout plan from AI service");
-        }
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-    }
-
-    throw new Error("Failed to generate workout plan");
+        })),
+      }), signal);
   }
 
-  async generateMealPlan(profile: {
-    fitnessGoal: string;
-    dietaryPreference?: string;
-  }): Promise<string> {
-    const ai = getGenAIClient();
-    const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash";
-    const fallbackModel = "gemini-3.1-flash-lite";
-
-    const prompt = `
-You are a professional nutritionist. Create a 3-day meal plan for a user with the following profile:
-- Fitness Goal: ${profile.fitnessGoal}
-- Dietary Preference: ${profile.dietaryPreference || "none"}
-
-Output ONLY valid JSON matching this schema with NO markdown code fences:
-{
-  "planName": "string",
-  "schedule": [
-    {
-      "day": "Day 1",
-      "meals": [
-        {
-          "name": "Food item name",
-          "servingSize": "1 bowl",
-          "calories": 400,
-          "protein": 25,
-          "carbs": 45,
-          "fat": 12
-        }
-      ]
-    }
-  ]
-}
-Ensure macro values are realistic for the specified serving size.
-`;
-
-    let attempts = 0;
-    while (attempts < 3) {
-      attempts++;
-      const currentModel = attempts === 1 ? primaryModel : fallbackModel;
-      try {
-        const response = await withTimeout(
-          ai.models.generateContent({
-            model: currentModel,
-            contents: prompt,
-            config: {
-              responseMimeType: "application/json",
-            },
+  async generateMealPlan(profile: MealPlanProfile, signal?: AbortSignal): Promise<string> {
+    const curated = new Set(catalogFoods.map(({ name }) => name));
+    const preference = profile.dietaryPreference;
+    const labeledDiets: Record<string, string[]> = {
+      vegan: ["vegan"],
+      vegetarian: ["vegan", "vegetarian"],
+      pescatarian: ["vegan", "vegetarian", "pescatarian"],
+    };
+    const allowedLabels = preference ? labeledDiets[preference] : undefined;
+    const options = (await getCachedFoodCatalog()).filter((food) =>
+      curated.has(food.name) && (!allowedLabels || allowedLabels.includes(food.dietaryPreference ?? "")),
+    );
+    if (options.length === 0) throw new ApiError(503, "The food catalog has no entries for this dietary preference.");
+    return generateSelection("meal_plan", mealSelection,
+      "Create three days of varied, balanced general meal suggestions. Consider the user's dietary preference. Select foods by their listed integer IDs, including ID 0 if useful. Portions are multiples of the catalog portion shown and nutrition is stated per catalog serving basis. Do not prescribe a restrictive calorie target or give medical advice.",
+      { profile, options: options.map(({ name, mealType, defaultQuantity, servingBasis, servingUnit, carbs, fat }, id) => ({
+        id, name, mealType, defaultQuantity, servingBasis, servingUnit, carbs, fat,
+      })) },
+      ({ planName, schedule }) => aiMealPlanSchema.parse({
+        planName,
+        schedule: schedule.map(({ meals }, index) => ({
+          day: "Day " + (index + 1),
+          meals: meals.map(({ id, portions }) => {
+            const food = options[id];
+            if (!food || !food.servingUnit || !food.defaultQuantity) throw new Error("Food lacks a supported catalog portion");
+            const quantity = Number((food.defaultQuantity * portions).toFixed(2));
+            const { calories, protein, carbs, fat } = calculateItemNutrients(food, quantity, food.servingUnit);
+            return { name: food.name, servingSize: quantity + " " + food.servingUnit, calories, protein, carbs, fat };
           }),
-          25000,
-          `AI Workout plan generation timed out after 25s with ${currentModel}`
-        );
-
-        return response.text || "";
-      } catch (err: unknown) {
-        logger.warn(`AI Meal plan generation attempt ${attempts} with ${currentModel} failed:`, {
-          error: err instanceof Error ? err.message : String(err),
-        });
-        if (attempts >= 3) {
-          throw new Error("Failed to generate a valid meal plan from AI service");
-        }
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-    }
-
-    throw new Error("Failed to generate meal plan");
+        })),
+      }), signal);
   }
 }
 
-/**
- * Deterministic test mock provider for offline & CI/CD plan generation
- */
 class DeterministicMockPlanProvider implements AIPlanProvider {
   async generateWorkoutPlan(profile: {
     fitnessGoal: string;
@@ -383,9 +321,9 @@ export async function generateWorkoutPlanAI(profile: {
   fitnessGoal: string;
   equipmentAvailable?: string[];
   experienceLevel?: string;
-}): Promise<AIWorkoutPlanOutput> {
+}, signal?: AbortSignal): Promise<AIWorkoutPlanOutput> {
   const provider = getAIPlanProvider();
-  const rawText = await provider.generateWorkoutPlan(profile);
+  const rawText = await provider.generateWorkoutPlan(profile, signal);
   const text = rawText.replace(/```json/gi, "").replace(/```/gi, "").trim();
   const parsed = JSON.parse(text);
   return aiWorkoutPlanSchema.parse(parsed);
@@ -397,143 +335,10 @@ export async function generateWorkoutPlanAI(profile: {
 export async function generateMealPlanAI(profile: {
   fitnessGoal: string;
   dietaryPreference?: string;
-}): Promise<AIMealPlanOutput> {
+}, signal?: AbortSignal): Promise<AIMealPlanOutput> {
   const provider = getAIPlanProvider();
-  const rawText = await provider.generateMealPlan(profile);
+  const rawText = await provider.generateMealPlan(profile, signal);
   const text = rawText.replace(/```json/gi, "").replace(/```/gi, "").trim();
   const parsed = JSON.parse(text);
   return aiMealPlanSchema.parse(parsed);
-}
-
-function buildSystemPrompt(context: AICoachContext): string {
-  const recentWorkoutsStr =
-    context.recentWorkouts && context.recentWorkouts.length > 0
-      ? context.recentWorkouts.map((w) => `- ${w.title} (${w.totalDuration} mins)`).join("\n")
-      : "No workouts logged yet.";
-
-  const recentMealsStr =
-    context.recentMeals && context.recentMeals.length > 0
-      ? context.recentMeals.map((m) => `- ${m.title} (${m.totalCalories} kcal)`).join("\n")
-      : "No meals logged yet.";
-
-  return `
-You are a supportive, knowledgeable, and motivating AI Fitness and Nutrition Coach.
-User Context:
-- Fitness Goal: ${context.profile?.fitnessGoal || "General Fitness"}
-- Dietary Preference: ${context.profile?.dietaryPreference || "None"}
-- Activity Level: ${context.profile?.activityLevel || "Sedentary"}
-- Experience Level: ${context.profile?.experienceLevel || "Beginner"}
-- Equipment Available: ${(context.profile?.equipmentAvailable || ["bodyweight"]).join(", ")}
-- Current BMI: ${context.bmi?.bmi || "Not recorded"} (${context.bmi?.category || "Normal"})
-
-Recent Activity:
-Workouts:
-${recentWorkoutsStr}
-
-Meals:
-${recentMealsStr}
-
-Guidelines:
-1. Provide practical, concise, encouraging fitness and nutrition guidance tailored to their profile and recent activity.
-2. Keep responses focused, friendly, and actionable (maximum 200 words).
-3. Do not prescribe prescription medication or diagnose illnesses.
-`;
-}
-
-/**
- * Generate single non-streaming response for /api/ai/chat
- */
-export async function generateCoachChatJSON(
-  message: string,
-  context: AICoachContext,
-  history: AIChatMessage[] = []
-): Promise<string> {
-  if (process.env.NODE_ENV !== "production" && process.env.AI_PROVIDER_MOCK === "true") {
-    return "Test coach response.";
-  }
-  const ai = getGenAIClient();
-  const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash";
-  const fallbackModel = "gemini-3.1-flash-lite";
-
-  const systemPrompt = buildSystemPrompt(context);
-  const cappedHistory = history.slice(-10); // cap to last 10 messages
-
-  const conversationHistory = cappedHistory
-    .map((msg) => `${msg.role === "user" ? "User" : "Coach"}: ${msg.content}`)
-    .join("\n");
-
-  const fullPrompt = `${systemPrompt}\n\nConversation History:\n${conversationHistory}\n\nUser says: "${message}"\nCoach:`;
-
-  try {
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: primaryModel,
-        contents: fullPrompt,
-      }),
-      25000,
-      `AI Coach chat timed out after 25s with ${primaryModel}`
-    );
-    return (response.text || "").trim();
-  } catch (err: unknown) {
-    logger.warn(`AI Coach chat with ${primaryModel} failed, trying ${fallbackModel}:`, {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    const fallbackResponse = await withTimeout(
-      ai.models.generateContent({
-        model: fallbackModel,
-        contents: fullPrompt,
-      }),
-      25000,
-      `AI Coach fallback chat timed out after 25s with ${fallbackModel}`
-    );
-    return (fallbackResponse.text || "").trim();
-  }
-}
-
-/**
- * Stream coach chat response token by token for /api/coach
- */
-export async function* streamCoachChat(
-  message: string,
-  context: AICoachContext,
-  history: AIChatMessage[] = []
-): AsyncGenerator<string> {
-  if (process.env.NODE_ENV !== "production" && process.env.AI_PROVIDER_MOCK === "true") {
-    yield "Test coach response.";
-    return;
-  }
-  const ai = getGenAIClient();
-  const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash";
-  const fallbackModel = "gemini-3.1-flash-lite";
-
-  const systemPrompt = buildSystemPrompt(context);
-  const cappedHistory = history.slice(-10);
-
-  const conversationHistory = cappedHistory
-    .map((msg) => `${msg.role === "user" ? "User" : "Coach"}: ${msg.content}`)
-    .join("\n");
-
-  const fullPrompt = `${systemPrompt}\n\nConversation History:\n${conversationHistory}\n\nUser says: "${message}"\nCoach:`;
-
-  let responseStream;
-  try {
-    responseStream = await ai.models.generateContentStream({
-      model: primaryModel,
-      contents: fullPrompt,
-    });
-  } catch (err: unknown) {
-    logger.warn(`AI Coach stream with ${primaryModel} failed, falling back to ${fallbackModel}:`, {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    responseStream = await ai.models.generateContentStream({
-      model: fallbackModel,
-      contents: fullPrompt,
-    });
-  }
-
-  for await (const chunk of responseStream) {
-    if (chunk.text) {
-      yield chunk.text;
-    }
-  }
 }

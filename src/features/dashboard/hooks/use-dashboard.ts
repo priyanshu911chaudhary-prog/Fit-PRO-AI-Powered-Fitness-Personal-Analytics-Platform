@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 import { useAuth } from "@/context/auth-context";
@@ -13,58 +14,39 @@ import {
 } from "../lib/dashboard-helpers";
 
 export function useDashboard() {
-  const { user } = useAuth();
+  const { user, isLoading: isLoadingUser } = useAuth();
   const router = useRouter();
-  const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [addingWater, setAddingWater] = useState(false);
+  const waterRequest = useRef(false);
   const [chartMetric, setChartMetric] = useState<ChartMetric>("weight");
   const [timeRange, setTimeRange] = useState<TimeRange>("all");
 
   const greeting = useMemo(() => getGreeting(), []);
 
-  const fetchStats = useCallback(async () => {
-    try {
-      const res = await apiClient<DashboardStats & { stats?: DashboardStats }>(
-        "/api/dashboard/stats"
-      );
-      const fetchedStats = res.data?.stats || res.data;
-      if (res.success && fetchedStats) {
-        setStats(fetchedStats);
-      }
-    } catch (err: unknown) {
-      if ((err as { statusCode?: number })?.statusCode === 404) {
-        router.push("/onboarding");
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [router]);
+  const dashboard = useQuery({
+    queryKey: ["dashboard-stats", user?._id],
+    enabled: Boolean(user),
+    staleTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const res = await apiClient<DashboardStats & { stats?: DashboardStats }>("/api/dashboard/stats", { signal });
+      const stats = res.data?.stats || res.data;
+      if (!res.success || !stats) throw new Error("Missing dashboard data");
+      return stats;
+    },
+  });
+  const stats = dashboard.data;
 
   useEffect(() => {
-    let isMounted = true;
-    apiClient<DashboardStats & { stats?: DashboardStats }>("/api/dashboard/stats")
-      .then((res) => {
-        const fetchedStats = res.data?.stats || res.data;
-        if (isMounted && res.success && fetchedStats) {
-          setStats(fetchedStats);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted && (err as { statusCode?: number })?.statusCode === 404) {
-          router.push("/onboarding");
-        }
-      })
-      .finally(() => {
-        if (isMounted) setIsLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [router]);
+    if ((dashboard.error as (Error & { response?: { statusCode?: number } }) | null)?.response?.statusCode === 404) {
+      router.replace("/onboarding");
+    }
+  }, [dashboard.error, router]);
 
   const handleQuickAddWater = async (ml: number) => {
+    if (waterRequest.current) return;
+    waterRequest.current = true;
     try {
       setAddingWater(true);
       const res = await apiClient("/api/water", {
@@ -72,14 +54,13 @@ export function useDashboard() {
         body: JSON.stringify({ amountMl: ml }),
       });
       if (res.success) {
-        toast.success(`+${ml}ml Hydration Logged`, {
-          description: "Target progress updated instantly.",
-        });
-        await fetchStats();
+        toast.success(`${ml} ml of water logged`);
+        await Promise.all([dashboard.refetch(), queryClient.invalidateQueries({ queryKey: ["weekly-review", user?._id] })]);
       }
     } catch {
       toast.error("Failed to log water intake");
     } finally {
+      waterRequest.current = false;
       setAddingWater(false);
     }
   };
@@ -102,7 +83,8 @@ export function useDashboard() {
     water,
     streak,
     greeting,
-    isLoading,
+    isLoading: isLoadingUser || dashboard.isLoading,
+    retry: dashboard.refetch,
     addingWater,
     chartMetric,
     setChartMetric,

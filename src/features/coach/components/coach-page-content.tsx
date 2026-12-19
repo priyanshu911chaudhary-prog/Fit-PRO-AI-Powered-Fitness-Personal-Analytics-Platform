@@ -1,8 +1,10 @@
 "use client";
 
-import React from "react";
-import { Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCoachChat } from "../hooks/use-coach-chat";
 import { CoachDisclaimer } from "./coach-disclaimer";
 import { CoachSidebar } from "./coach-sidebar";
@@ -12,91 +14,90 @@ import { CoachSuggestions } from "./coach-suggestions";
 import { CoachInputFooter } from "./coach-input-footer";
 
 export function CoachPageContent() {
-  const {
-    conversations,
-    activeConversationId,
-    activeTitle,
-    messages,
-    input,
-    setInput,
-    isStreaming,
-    isLoadingConversations,
-    isLoadingMessages,
-    sidebarOpen,
-    setSidebarOpen,
-    messagesEndRef,
-    loadConversation,
-    handleNewChat,
-    handleDeleteConversation,
-    handleSend,
-    handleKeyDown,
-  } = useCoachChat();
+  const chat = useCoachChat();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [isBehind, setIsBehind] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+  const followReply = useRef(true);
+  const busy = chat.isStreaming || chat.isLoadingConversations || chat.isLoadingMessages;
+  const isWelcome = chat.messages.length === 1 && chat.messages[0].id === "welcome";
+
+  useEffect(() => {
+    const log = logRef.current;
+    if (log && followReply.current) log.scrollTop = log.scrollHeight;
+  }, [chat.messages, chat.isLoadingMessages]);
+
+  function jumpToLatest() {
+    followReply.current = true;
+    setIsBehind(false);
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  function newChat() {
+    jumpToLatest();
+    chat.handleNewChat();
+    setHistoryOpen(false);
+  }
 
   return (
-    <div className="container mx-auto max-w-7xl px-2 sm:px-4 py-3 flex flex-col h-[calc(100dvh-5rem)] max-h-[calc(100dvh-5rem)] min-h-0 overflow-hidden space-y-2.5">
-      {/* Medical Disclaimer Banner */}
-      <CoachDisclaimer />
-
-      {/* Main Terminal: Sidebar + Chat Box */}
-      <div className="relative flex flex-1 flex-col md:flex-row gap-3 overflow-hidden min-h-0">
-        {/* Previous Conversations Sidebar */}
-        <CoachSidebar
-          sidebarOpen={sidebarOpen}
-          conversations={conversations}
-          activeConversationId={activeConversationId}
-          isLoadingConversations={isLoadingConversations}
-          isStreaming={isStreaming}
-          onSelectConversation={(id) => { void loadConversation(id); if (window.innerWidth < 768) setSidebarOpen(false); }}
-          onNewChat={handleNewChat}
-          onDeleteConversation={handleDeleteConversation}
-        />
-
-        {/* Main Chat Terminal */}
-        <Card className="flex flex-col flex-1 border-border/70 bg-card  shadow-sm overflow-hidden min-w-0 min-h-0">
-          {/* Chat Window Header */}
-          <CoachChatHeader
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
-            activeTitle={activeTitle}
-            isStreaming={isStreaming}
-            onNewChat={handleNewChat}
-          />
-
-          {/* Messages Stream Container */}
-          <CardContent role="log" aria-label="Conversation messages" className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 min-h-0 custom-scrollbar">
-            {isLoadingMessages ? (
-              <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-3">
-                <Loader2 className="size-7 text-emerald-700 dark:text-emerald-400 animate-spin" />
-                <span className="text-xs font-mono">Loading conversations…</span>
-              </div>
-            ) : (
-              messages.map((msg) => (
-                <CoachMessageItem
-                  key={msg.id}
-                  message={msg}
-                  isStreaming={isStreaming}
-                />
-              ))
+    <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+      <div className="journal-coach mx-auto flex w-full max-w-5xl flex-col px-2 py-2 sm:px-5 sm:py-3">
+        <Card className="min-h-0 flex-1 gap-0 py-0">
+          <CoachChatHeader activeTitle={chat.activeTitle} busy={busy} onNewChat={newChat} />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <CardContent ref={logRef} role="log" aria-label="Conversation messages" aria-live={chat.isStreaming ? "off" : "polite"}
+              tabIndex={0} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5"
+              onScroll={(event) => {
+                const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+                followReply.current = scrollHeight - scrollTop - clientHeight < 48;
+                setIsBehind(!followReply.current);
+              }}>
+              {chat.isLoadingMessages || chat.isLoadingConversations ? (
+                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading chat…
+                </p>
+              ) : (
+                <>
+                  {chat.messages.map((message, index) => (
+                    <CoachMessageItem key={message.id} message={message}
+                      isStreaming={chat.isStreaming && index === chat.messages.length - 1} />
+                  ))}
+                  {isWelcome && <CoachSuggestions isStreaming={busy} onSelectSuggestion={(prompt) => {
+                    chat.setInput(prompt);
+                    document.getElementById("coach-chat-input")?.focus();
+                  }} />}
+                </>
+              )}
+            </CardContent>
+            {isBehind && (
+              <Button variant="outline" size="sm" className="absolute bottom-2 right-3 shadow-sm" onClick={jumpToLatest}>
+                <ArrowDown aria-hidden="true" /> Latest message
+              </Button>
             )}
-            <div ref={messagesEndRef} />
-          </CardContent>
-
-          {/* Prompt Speed-Dial Chips */}
-          <CoachSuggestions
-            isStreaming={isStreaming}
-            onSelectSuggestion={(query) => handleSend(query)}
-          />
-
-          {/* Input Footer */}
-          <CoachInputFooter
-            input={input}
-            isStreaming={isStreaming}
-            onInputChange={setInput}
-            onKeyDown={handleKeyDown}
-            onSend={() => handleSend()}
-          />
+          </div>
+          <p role="status" className="sr-only">{chat.isStreaming ? "Coach is writing a reply" : ""}</p>
+          <CoachInputFooter input={chat.input} isStreaming={chat.isStreaming} busy={busy}
+            onInputChange={chat.setInput} onKeyDown={(event) => {
+              chat.handleKeyDown(event);
+              if (event.defaultPrevented) jumpToLatest();
+            }}
+            onSend={() => { jumpToLatest(); void chat.handleSend(); }} />
+          <CoachDisclaimer />
         </Card>
       </div>
-    </div>
+      <SheetContent side="left" className="gap-0">
+        <SheetHeader className="pr-14"><SheetTitle>Chat history</SheetTitle></SheetHeader>
+        <CoachSidebar conversations={chat.conversations} activeConversationId={chat.activeConversationId}
+          historyError={chat.historyError} onRetryHistory={chat.retryHistory}
+          isLoadingConversations={chat.isLoadingConversations} isStreaming={busy}
+          onSelectConversation={(id) => {
+            jumpToLatest();
+            setHistoryOpen(false);
+            void chat.loadConversation(id);
+          }}
+          onNewChat={newChat} onDeleteConversation={chat.handleDeleteConversation} />
+      </SheetContent>
+    </Sheet>
   );
 }

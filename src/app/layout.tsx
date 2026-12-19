@@ -7,6 +7,7 @@ import { Navbar } from "@/components/navbar";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  interactiveWidget: "resizes-content",
 };
 
 export const metadata: Metadata = {
@@ -25,7 +26,7 @@ export default function RootLayout({
       suppressHydrationWarning
       className="h-full antialiased"
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground selection:bg-emerald-500/20 selection:text-emerald-400">
+      <body className="min-h-full flex flex-col bg-background text-foreground">
         <Providers>
           <Suspense fallback={<header className="h-16 w-full border-b border-border/40 bg-background/80" />}>
             <Navbar />

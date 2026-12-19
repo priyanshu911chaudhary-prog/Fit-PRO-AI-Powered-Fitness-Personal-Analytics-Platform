@@ -1,5 +1,6 @@
+import { JournalIllustration } from "@/components/brand/journal-illustration";
 import React from "react";
-import { Activity, Scale } from "lucide-react";
+import { Activity } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "cn";
 import {
@@ -25,12 +26,12 @@ export function BmiProgressionChart({
   onChartMetricChange,
 }: BmiProgressionChartProps) {
   return (
-    <Card className="border-border/70 bg-card  shadow-lg">
-      <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 gap-3 border-b border-border/40">
+    <Card className="w-full">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
         <div>
           <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
             <Activity className="size-4 text-emerald-700 dark:text-emerald-400" />
-            Anthropometric Progression Trajectory
+            Measurement trends
           </CardTitle>
           <CardDescription className="text-xs text-muted-foreground">
             Changes in your recorded measurements
@@ -41,6 +42,7 @@ export function BmiProgressionChart({
         <div className="flex items-center rounded-lg border border-border/70 bg-background/50 p-0.5">
           <button
             type="button"
+            aria-pressed={chartMetric === "bmi"}
             onClick={() => onChartMetricChange("bmi")}
             className={cn(
               "px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer",
@@ -53,6 +55,7 @@ export function BmiProgressionChart({
           </button>
           <button
             type="button"
+            aria-pressed={chartMetric === "weight"}
             onClick={() => onChartMetricChange("weight")}
             className={cn(
               "px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer",
@@ -66,9 +69,9 @@ export function BmiProgressionChart({
         </div>
       </CardHeader>
 
-      <CardContent className="pt-4">
+      <CardContent className="relative min-h-72 flex-1">
         {chartData.length > 0 ? (
-          <div className="h-72 w-full">
+          <div className="absolute inset-x-4 inset-y-0">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
@@ -125,10 +128,8 @@ export function BmiProgressionChart({
             </ResponsiveContainer>
           </div>
         ) : (
-          <div className="flex h-72 flex-col items-center justify-center gap-3 text-center text-xs text-muted-foreground">
-            <div className="size-12 rounded-2xl bg-muted/20 border border-border/70 flex items-center justify-center">
-              <Scale className="size-6 text-muted-foreground/50" />
-            </div>
+          <div className="absolute inset-4 flex flex-col items-center justify-center gap-3 text-center text-xs text-muted-foreground">
+            <JournalIllustration scene="stretch" className="journal-state-art" sizes="112px" />
             <div className="space-y-1">
               <p className="font-semibold text-foreground">No historical measurements found</p>
               <p className="text-xs text-muted-foreground">

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, CalendarCheck, Droplet, Dumbbell, LayoutDashboard, Menu, Scale, Trophy, User, Utensils } from "lucide-react";
+import { Bot, CalendarCheck, Droplet, Dumbbell, LayoutDashboard, LogOut, Menu, Scale, Trophy, User, Utensils } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { FitProLogo } from "@/components/brand/fit-pro-logo";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -11,47 +11,46 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const NAV_ITEMS = [
+const PRIMARY_LINKS = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Leaderboard", href: "/leaderboard", icon: Trophy },
   { name: "Workouts", href: "/workout", icon: Dumbbell },
   { name: "Meals", href: "/meal", icon: Utensils },
   { name: "Water", href: "/water", icon: Droplet },
-  { name: "Biometrics", href: "/bmi", icon: Scale },
-  { name: "Plans", href: "/plans", icon: CalendarCheck },
   { name: "AI Coach", href: "/coach", icon: Bot },
+];
+
+const NAV_ITEMS = [
+  ...PRIMARY_LINKS,
+  { name: "Plans", href: "/plans", icon: CalendarCheck },
+  { name: "Biometrics", href: "/bmi", icon: Scale },
+  { name: "Leaderboard", href: "/leaderboard", icon: Trophy },
+  { name: "Profile", href: "/profile", icon: User },
 ];
 
 export function Navbar() {
   const pathname = usePathname();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const items = [...NAV_ITEMS, { name: "Profile", href: "/profile", icon: User }];
 
   return (
-    <header className="site-header">
+    <header className={`site-header${isAuthenticated ? " journal-header" : ""}`}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="nav-frame">
         <Link href={isAuthenticated ? "/dashboard" : "/"} className="wordmark" aria-label="fit-PRO home">
           <FitProLogo size={32} />fit-PRO
         </Link>
-        {isAuthenticated && <nav aria-label="Main navigation" className="desktop-nav">
-          {NAV_ITEMS.map(({ name, href }) => (
-            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>{name}</Link>
-          ))}
-        </nav>}
         <div className="nav-actions">
           <ThemeToggle />
           {isAuthenticated && user ? <>
             <NotificationBell />
             <Sheet open={open} onOpenChange={setOpen}>
-              <SheetTrigger render={<Button variant="outline" size="icon" aria-label="Open navigation menu" />}>
+              <SheetTrigger className="journal-menu-trigger" render={<Button variant="outline" size="icon" aria-label="Open navigation menu" />}>
                 <Menu />
               </SheetTrigger>
               <SheetContent className="overflow-y-auto">
-                <SheetHeader><SheetTitle>{user.fullName || user.name || "Your account"}</SheetTitle></SheetHeader>
+                <SheetHeader className="pr-14"><SheetTitle className="wrap-anywhere">{user.fullName || user.name || "Your account"}</SheetTitle></SheetHeader>
                 <nav className="drawer-nav" aria-label="Account navigation">
-                  {items.map(({ name, href, icon: Icon }) => (
+                  {NAV_ITEMS.map(({ name, href, icon: Icon }) => (
                     <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} onClick={() => setOpen(false)}>
                       <Icon size={18} />{name}
                     </Link>
@@ -66,6 +65,28 @@ export function Navbar() {
           </>}
         </div>
       </div>
+      {isAuthenticated && <>
+        <aside className="journal-rail">
+          <Link href="/dashboard" className="wordmark" aria-label="fit-PRO home"><FitProLogo size={33} />fit-PRO</Link>
+          <nav aria-label="Main navigation" className="rail-links">
+            {NAV_ITEMS.map(({ name, href, icon: Icon }) => (
+              <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>
+                <Icon size={19} aria-hidden="true" />{name}
+              </Link>
+            ))}
+          </nav>
+          <Button variant="ghost" className="mt-auto justify-start" onClick={() => void logout()}>
+            <LogOut size={18} aria-hidden="true" />Sign out
+          </Button>
+        </aside>
+        <nav className="journal-mobile-nav" aria-label="Main navigation">
+          {PRIMARY_LINKS.map(({ name, href, icon: Icon }) => (
+            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>
+              <Icon size={19} aria-hidden="true" />{href === "/dashboard" ? "Today" : href === "/coach" ? "Coach" : name}
+            </Link>
+          ))}
+        </nav>
+      </>}
     </header>
   );
 }

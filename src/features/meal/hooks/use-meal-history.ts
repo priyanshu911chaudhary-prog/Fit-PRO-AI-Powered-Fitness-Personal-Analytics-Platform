@@ -6,8 +6,8 @@ import { apiClient } from "@/lib/api-client";
 import { MealLogRecord, MacroBreakdown, DailyNutritionTarget } from "../types";
 import { normalizeDateOnly, shiftCalendarDay } from "@/lib/nutrition-engine";
 
-export function useMealHistory() {
-  const [selectedDate, setSelectedDate] = useState<string>(() => normalizeDateOnly());
+export function useMealHistory(initialDate?: string) {
+  const [selectedDate, setSelectedDate] = useState<string>(() => initialDate ?? normalizeDateOnly());
   const [history, setHistory] = useState<MealLogRecord[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [dailyTotals, setDailyTotals] = useState<MacroBreakdown>({

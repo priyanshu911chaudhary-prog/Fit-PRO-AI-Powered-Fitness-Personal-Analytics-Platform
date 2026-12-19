@@ -1,13 +1,7 @@
-import React from "react";
-import { ShieldAlert } from "lucide-react";
-
 export function CoachDisclaimer() {
   return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-300 shrink-0 shadow-xs">
-      <ShieldAlert className="size-4 shrink-0 text-amber-700 dark:text-amber-400" />
-      <p className="leading-snug text-xs sm:text-xs">
-        AI coaching offers general fitness guidance. For medical advice or injury care, speak with a clinician.
-      </p>
-    </div>
+    <p className="px-3 pb-2 text-center text-xs leading-snug text-muted-foreground">
+      General fitness guidance only. For injuries or medical advice, speak with a clinician.
+    </p>
   );
 }

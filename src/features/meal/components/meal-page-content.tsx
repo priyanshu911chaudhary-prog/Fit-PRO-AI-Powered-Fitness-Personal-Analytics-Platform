@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { z } from "zod";
+import { JournalDatePicker } from "@/components/journal-date-picker";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useFoodCatalog } from "../hooks/use-food-catalog";
 import { useMealHistory } from "../hooks/use-meal-history";
 import { useMealBuilder } from "../hooks/use-meal-builder";
@@ -18,7 +18,12 @@ import { MealHistoryList } from "./meal-history-list";
 import { normalizeDateOnly } from "@/lib/nutrition-engine";
 
 export function MealPageContent() {
-  const [activeTab, setActiveTab] = useState("log");
+  const date = z.iso.date().safeParse(useSearchParams().get("date")).data;
+  return <MealJournal key={date} initialDate={date} />;
+}
+
+function MealJournal({ initialDate }: { initialDate?: string }) {
+  const [activeTab, setActiveTab] = useState(initialDate ? "history" : "log");
   const todayStr = normalizeDateOnly();
 
   const {
@@ -33,7 +38,7 @@ export function MealPageContent() {
     handleNextDay,
     handleSetToday,
     handleDeleteLog,
-  } = useMealHistory();
+  } = useMealHistory(initialDate);
 
   const {
     searchQuery,
@@ -73,71 +78,22 @@ export function MealPageContent() {
         historyCount={history.length}
       />
 
-      {/* Date Navigation & Context Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3.5 rounded-2xl border border-border/70 bg-card ">
-        <div className="flex items-center gap-2">
-          <CalendarIcon className="size-4 text-emerald-700 dark:text-emerald-400" />
-          <span className="text-xs font-semibold text-foreground">Meal date</span>
-          <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-            {isToday ? "Today" : selectedDate}
-          </span>
-          {isToday && (
-            <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-              LIVE
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 self-end sm:self-center">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={handlePrevDay}
-            className="size-8 text-muted-foreground hover:text-foreground cursor-pointer"
-            aria-label="Previous day"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-
-          <Input
-            id="meal-consumption-date-picker"
-            type="date"
-            value={selectedDate}
-            onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-            className="w-36 h-8 text-xs font-mono bg-background/60 border-border/70 text-foreground px-2"
-          />
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleSetToday}
-            disabled={isToday}
-            className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-          >
-            <Clock className="size-3 mr-1" />
-            Today
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={handleNextDay}
-            className="size-8 text-muted-foreground hover:text-foreground cursor-pointer"
-            aria-label="Next day"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      </div>
+      <JournalDatePicker
+        id="meal-consumption-date-picker"
+        label="Meal date"
+        date={selectedDate}
+        isToday={isToday}
+        onChange={setSelectedDate}
+        onPrevious={handlePrevDay}
+        onNext={handleNextDay}
+        onToday={handleSetToday}
+      />
 
       {/* Top Section: Daily nutrition Summary */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-mono uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-emerald-400" />
+          <h3 className="text-base font-semibold tracking-tight">
+
             Daily nutrition • {isToday ? "Today" : selectedDate}
           </h3>
           <span className="text-xs font-mono text-muted-foreground">
@@ -145,23 +101,20 @@ export function MealPageContent() {
           </span>
         </div>
 
-        <MealSummary macros={dailyTotals} targets={dailyTargets} isToday={isToday} />
-        <MealMacroBar macros={dailyTotals} />
+        <MealSummary macros={dailyTotals} targets={dailyTargets} />
+        <details className="journal-chart-details">
+          <summary>Macro breakdown</summary>
+          <MealMacroBar macros={dailyTotals} />
+        </details>
       </div>
 
       {/* Tabs Content */}
       <TabsContent value="log" className="space-y-6 mt-0">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column: Meal Window & Food Catalog */}
-          <div className="lg:col-span-5 space-y-6">
-            <MealParametersCard
-              date={selectedDate}
-              onDateChange={setSelectedDate}
-              mealType={mealType}
-              onMealTypeChange={setMealType}
-            />
-
+        <div className="space-y-6">
+          <section aria-label="Meal details and food catalog">
             <FoodCatalogPicker
+              setup={<MealParametersCard date={selectedDate} onDateChange={setSelectedDate}
+                mealType={mealType} onMealTypeChange={setMealType} />}
               filteredCatalog={filteredCatalog}
               isLoadingCatalog={isLoadingCatalog}
               searchQuery={searchQuery}
@@ -170,10 +123,8 @@ export function MealPageContent() {
               onCategoryFilterChange={setCategoryFilter}
               onAddFood={handleAddFood}
             />
-          </div>
+          </section>
 
-          {/* Right Column: Meal Plate Builder & Draft Workspace */}
-          <div className="lg:col-span-7 space-y-4">
             <MealPlateBuilder
               addedItems={addedItems}
               macros={macros}
@@ -189,7 +140,6 @@ export function MealPageContent() {
                 handleSubmitMeal(selectedDate);
               }}
             />
-          </div>
         </div>
       </TabsContent>
 

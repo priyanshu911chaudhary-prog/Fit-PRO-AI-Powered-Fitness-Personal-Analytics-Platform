@@ -91,7 +91,7 @@ export function StepEquipment({
 
       {/* Dietary Preference */}
       <div className="space-y-1.5 pt-1">
-        <Label className="text-xs font-semibold">Dietary Protocol</Label>
+        <Label className="text-xs font-semibold">Dietary preference</Label>
         <div className="grid grid-cols-3 gap-2">
           {(Object.values(UserDietaryPreferenceEnum) as string[]).map((diet) => (
             <button

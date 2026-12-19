@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ChevronLeft, ChevronRight, Medal, User as UserIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { LeaderboardParticipantRank } from "@/lib/leaderboard/types";
 import { Button } from "@/components/ui/button";
 
@@ -22,27 +22,21 @@ export function LeaderboardTable({
 }: LeaderboardTableProps) {
   if (entries.length === 0) {
     return (
-      <div className="p-12 text-center rounded-2xl bg-card/60 border border-border/70 space-y-3">
-        <div className="size-12 rounded-full bg-muted/60 flex items-center justify-center mx-auto text-muted-foreground">
-          <Medal className="size-6 text-muted-foreground/60" />
-        </div>
-        <h3 className="font-semibold text-foreground text-base">No Ranked Participants Yet</h3>
-        <p className="text-xs text-muted-foreground max-w-md mx-auto font-mono">
-          Be the first athlete to track 4 distinct days this week and claim the top of the leaderboard!
-        </p>
+      <div className="rounded-2xl border border-border bg-card px-4 py-6 text-center">
+        <h3 className="font-semibold">No public rankings for this week</h3>
       </div>
     );
   }
 
   return (
     <div className="rounded-2xl bg-card/60 border border-border/80  shadow-sm overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Leaderboard standings">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-border/70 bg-muted/30 text-xs font-mono uppercase tracking-wider text-muted-foreground">
               <th className="py-3.5 px-4 w-16 text-center">Rank</th>
               <th className="py-3.5 px-4">Athlete</th>
-              <th className="py-3.5 px-4 text-right">Weekly Fit Score</th>
+              <th className="py-3.5 px-4 text-right">Fit Score</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50 text-sm">
@@ -75,12 +69,8 @@ export function LeaderboardTable({
 
                   {/* Participant Name */}
                   <td className="py-3.5 px-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="size-8 rounded-full bg-muted/60 border border-border/60 flex items-center justify-center text-muted-foreground shrink-0">
-                        <UserIcon className="size-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <span className="font-semibold text-foreground truncate block">
+                    <div className="flex flex-wrap items-center gap-x-2">
+                        <span className="font-semibold text-foreground break-words">
                           {entry.displayName}
                         </span>
                         {isCurrentUser && (
@@ -88,7 +78,6 @@ export function LeaderboardTable({
                             (You)
                           </span>
                         )}
-                      </div>
                     </div>
                   </td>
 
@@ -105,9 +94,6 @@ export function LeaderboardTable({
                         </span>
                         <span className="text-xs text-muted-foreground font-mono">pts</span>
                       </div>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {entry.scoreBasisPoints} bps
-                      </span>
                     </div>
                   </td>
                 </tr>
@@ -130,6 +116,7 @@ export function LeaderboardTable({
               disabled={page <= 1 || isLoading}
               onClick={() => onPageChange(page - 1)}
               className="size-8 p-0"
+              aria-label="Previous page"
             >
               <ChevronLeft className="size-4" />
             </Button>
@@ -139,6 +126,7 @@ export function LeaderboardTable({
               disabled={page >= totalPages || isLoading}
               onClick={() => onPageChange(page + 1)}
               className="size-8 p-0"
+              aria-label="Next page"
             >
               <ChevronRight className="size-4" />
             </Button>

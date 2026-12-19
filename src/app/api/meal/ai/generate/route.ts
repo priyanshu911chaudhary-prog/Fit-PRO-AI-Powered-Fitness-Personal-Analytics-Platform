@@ -33,7 +33,7 @@ export const POST = withHandler(
     const rawPlan = await generateMealPlanAI({
       fitnessGoal: profile.fitnessGoal,
       dietaryPreference: profile.dietaryPreference,
-    });
+    }, req.signal);
 
     const enrichedSchedule = await mapAIMealsToIds(rawPlan.schedule);
 

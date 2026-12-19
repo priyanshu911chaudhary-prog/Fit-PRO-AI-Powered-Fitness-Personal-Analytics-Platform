@@ -7,6 +7,7 @@ export interface ICoachMessage {
   content: string;
   createdAt: Date;
   clientMessageId?: string;
+  replyToClientMessageId?: string;
 }
 
 export interface ICoachConversation extends Document {
@@ -37,6 +38,7 @@ const coachMessageSchema = new Schema<ICoachMessage>(
       type: String,
       required: false,
     },
+    replyToClientMessageId: String,
   },
   { _id: true }
 );

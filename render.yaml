@@ -25,6 +25,12 @@ services:
           property: connectionString
       - key: MONGODB_URI
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: AI_VECTOR_SEARCH
+        value: "false"
       - key: ACCESS_TOKEN_SECRET
         generateValue: true
       - key: REFRESH_TOKEN_SECRET

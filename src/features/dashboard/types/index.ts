@@ -1,4 +1,7 @@
+import type { UserGender } from "@/constants";
+
 export interface DashboardStats {
+  profileGender?: UserGender;
   streak: number;
   waterToday: {
     totalMl: number;

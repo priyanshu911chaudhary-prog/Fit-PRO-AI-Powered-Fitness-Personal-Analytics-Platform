@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CheckCircle2, XCircle, Loader2, ArrowRight, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { apiClient } from "@/lib/api-client";
 
 function VerifyEmailTokenContent() {
@@ -80,12 +80,12 @@ function VerifyEmailTokenContent() {
           )}
         </div>
 
-        <CardTitle className="text-2xl font-bold tracking-tight">
+        <h1 className="text-2xl font-bold tracking-tight">
           {status === "loading" && "Verifying Email"}
           {status === "success" && "Email Verified!"}
           {status === "error" && "Verification Failed"}
-        </CardTitle>
-        <CardDescription className="text-sm text-muted-foreground">{message}</CardDescription>
+        </h1>
+        <CardDescription role={status === "error" ? "alert" : "status"} className="text-sm text-muted-foreground">{message}</CardDescription>
       </CardHeader>
 
       <CardContent className="pt-2">
@@ -103,7 +103,7 @@ function VerifyEmailTokenContent() {
           <div className="space-y-3">
             <Button
               variant="outline"
-              className="w-full"
+              className="min-h-11 w-full whitespace-normal"
               onClick={() => router.push("/verify-email")}
             >
               <Mail className="size-4 mr-2" />
@@ -119,10 +119,6 @@ function VerifyEmailTokenContent() {
           </div>
         )}
       </CardContent>
-
-      <CardFooter className="flex justify-center border-t border-border/40 pt-4">
-        <p className="text-xs text-muted-foreground">AI Fitness Platform</p>
-      </CardFooter>
     </Card>
   );
 }

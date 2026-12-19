@@ -59,6 +59,7 @@ export function useLeaderboard() {
   const fetchPreferences = useCallback(async () => {
     if (!isAuthenticated) return;
     setIsLoadingPrefs(true);
+    setPreferences(null);
     try {
       const res = await apiClient<UserPreferencesData>(`/api/leaderboard/preferences?_t=${Date.now()}`);
       if (res.success && res.data) {
@@ -99,27 +100,6 @@ export function useLeaderboard() {
     };
   }, [period, page, limit]);
 
-  // Initial preferences load effect
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let isMounted = true;
-    apiClient<UserPreferencesData>(`/api/leaderboard/preferences?_t=${Date.now()}`)
-      .then((res) => {
-        if (!isMounted) return;
-        if (res.success && res.data) {
-          setPreferences(res.data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (isMounted) setIsLoadingPrefs(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isAuthenticated]);
-
   // Update preferences
   const updatePreferences = async (input: UpdateLeaderboardPreferencesInput) => {
     setIsSavingPrefs(true);
@@ -132,7 +112,6 @@ export function useLeaderboard() {
       if (res.success && res.data) {
         setPreferences(res.data);
         toast.success(res.message || "Preferences updated");
-        setIsSettingsOpen(false);
         // Refresh leaderboard to reflect new opt-in or display name immediately
         fetchLeaderboard();
         return true;
@@ -160,6 +139,7 @@ export function useLeaderboard() {
     isLoadingPrefs,
     isSavingPrefs,
     isSettingsOpen,
+    canEditPreferences: isAuthenticated,
     setIsSettingsOpen,
     fetchLeaderboard,
     fetchPreferences,

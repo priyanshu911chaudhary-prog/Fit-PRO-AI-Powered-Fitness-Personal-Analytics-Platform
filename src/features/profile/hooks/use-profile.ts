@@ -133,7 +133,7 @@ export function useProfile() {
         if (res.data.metrics) {
           setMetrics(res.data.metrics);
         }
-        toast.success("Bio-passport baseline updated successfully!");
+        toast.success("Profile saved");
       }
     } catch (err: unknown) {
       const msg =

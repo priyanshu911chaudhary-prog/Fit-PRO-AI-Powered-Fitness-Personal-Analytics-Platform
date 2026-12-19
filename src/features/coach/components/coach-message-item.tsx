@@ -14,7 +14,7 @@ export function CoachMessageItem({ message, isStreaming }: CoachMessageItemProps
   return (
     <div
       className={cn(
-        "flex gap-3",
+        "flex min-w-0 gap-2",
         isUser ? "justify-end" : "justify-start"
       )}
     >
@@ -26,13 +26,13 @@ export function CoachMessageItem({ message, isStreaming }: CoachMessageItemProps
 
       <div
         className={cn(
-          "max-w-[85%] sm:max-w-[80%] rounded-2xl p-4 text-xs leading-relaxed space-y-1.5",
+          "min-w-0 max-w-[92%] sm:max-w-[80%] rounded-2xl px-3 py-2.5 leading-relaxed space-y-1.5",
           isUser
             ? "bg-primary text-primary-foreground font-medium shadow-md shadow-emerald-500/20"
             : "bg-card/60 border border-border/70 text-foreground shadow-sm"
         )}
       >
-        <div className="whitespace-pre-wrap break-words font-sans text-sm">
+        <div className="whitespace-pre-wrap wrap-anywhere text-sm sm:text-base">
           {message.content}
           {!isUser && isStreaming && message.content && (
             <span className="inline-block size-2 rounded-full bg-emerald-400 ml-1.5 animate-pulse" />
@@ -43,18 +43,18 @@ export function CoachMessageItem({ message, isStreaming }: CoachMessageItemProps
             </span>
           )}
         </div>
-        <span
+        {message.timestamp && <span
           className={cn(
             "text-xs font-mono block text-right pt-0.5",
             isUser ? "text-primary-foreground/75" : "text-muted-foreground"
           )}
         >
           {message.timestamp}
-        </span>
+        </span>}
       </div>
 
       {isUser && (
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-foreground/10 text-foreground border border-border/60 mt-0.5">
+        <div className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-foreground/10 text-foreground border border-border/60 mt-0.5 sm:flex">
           <User className="size-4" />
         </div>
       )}

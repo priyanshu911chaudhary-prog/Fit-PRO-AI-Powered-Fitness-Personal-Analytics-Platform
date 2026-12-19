@@ -1,11 +1,13 @@
 // Render Free shares one instance between the HTTP server and the queue worker.
 import { spawn } from "node:child_process";
+import { bootstrapCatalogs } from "./catalog-start.mjs";
 
 const env = {
   ...process.env,
   HOSTNAME: "0.0.0.0",
   APP_URL: process.env.APP_URL || process.env.RENDER_EXTERNAL_URL,
 };
+await bootstrapCatalogs(env);
 const children = new Set();
 let stopping = false;
 

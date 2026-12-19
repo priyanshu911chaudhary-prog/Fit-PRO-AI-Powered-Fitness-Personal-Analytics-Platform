@@ -3,6 +3,8 @@ import { E2ETestContext } from "../fixtures/test-context";
 import { setAuthCookies } from "../fixtures/auth-helpers";
 import { Bmi } from "@/models/bmi";
 import { WorkoutLog } from "@/models/workoutLog";
+import { Profile } from "@/models/profile";
+import { UserGenderEnum } from "@/constants";
 
 test.describe("Journey 02: Dashboard and BMI Metrics", () => {
   let ctx: E2ETestContext;
@@ -14,6 +16,34 @@ test.describe("Journey 02: Dashboard and BMI Metrics", () => {
 
   test.afterAll(async () => {
     await ctx.cleanup();
+  });
+
+  test("uses the saved profile for dashboard artwork and aligns the activity actions", async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width: 958, height: 719 });
+    const variants = [
+      [UserGenderEnum.FEMALE, "stride.webp"],
+      [UserGenderEnum.MALE, "strength.webp"],
+      [UserGenderEnum.OTHER, "walk.webp"],
+    ] as const;
+    for (const [gender, artwork] of variants) {
+      const { user, accessToken, refreshToken } = await ctx.createTestUser({ hasProfile: true });
+      await Profile.updateOne({ user: user._id }, { $set: { gender } });
+      const workout = await WorkoutLog.create({ user: user._id, title: "Morning training", totalDuration: 30, exercises: [] });
+      ctx.createdWorkoutLogIds.push(workout._id);
+      await setAuthCookies(context, baseURL!, accessToken, refreshToken);
+      await page.goto("/dashboard");
+      await expect(page.locator(".journal-hero-art img")).toHaveAttribute("src", new RegExp(artwork.replace(".", "\\.")));
+      const cards = page.locator(".journal-recent-card");
+      await expect(cards.first().getByText("Morning training")).toBeVisible();
+      await expect(cards.last().getByText("Nothing logged yet.")).toBeVisible();
+      const workoutAction = cards.first().getByRole("link", { name: "Log a workout" });
+      const mealAction = cards.last().getByRole("link", { name: "Log a meal" });
+      await expect(workoutAction).toHaveAttribute("href", "/workout");
+      await expect(mealAction).toHaveAttribute("href", "/meal");
+      await expect.poll(async () => Math.abs(
+        ((await workoutAction.boundingBox())?.y ?? -1) - ((await mealAction.boundingBox())?.y ?? -2)
+      )).toBeLessThan(1);
+    }
   });
 
   test("dashboard displays metrics consistent with persisted profile and baseline BMI", async ({ page, context, baseURL }) => {
@@ -71,20 +101,18 @@ test.describe("Journey 02: Dashboard and BMI Metrics", () => {
     await expect(page.getByText("26.2")).toBeVisible({ timeout: 10_000 });
   });
 
-  test("audit: streak calculation behavior on custom past workout date vs createdAt", async ({ baseURL }) => {
+  test("uses the workout day for a backdated entry when calculating the current streak", async ({ baseURL }) => {
     const { user, accessToken, refreshToken } = await ctx.createTestUser({ hasProfile: true });
 
-    // Calculate yesterday's date in UTC
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayDateStr = yesterday.toISOString().split("T")[0];
+    const earlier = new Date();
+    earlier.setUTCDate(earlier.getUTCDate() - 2);
+    const earlierDate = earlier.toISOString().slice(0, 10);
 
-    // Insert a workout log with a custom past date (yesterday) but inserted right now (createdAt = now)
     const workout = await WorkoutLog.create({
       user: user._id,
-      title: "Yesterday Leg Session",
+      title: "Backdated Leg Session",
       totalDuration: 45,
-      date: yesterdayDateStr, // Custom workout date: yesterday
+      date: earlierDate,
       exercises: [],
       completionPercentage: 100,
     });
@@ -101,11 +129,6 @@ test.describe("Journey 02: Dashboard and BMI Metrics", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
 
-    // Source audit evidence:
-    // In src/app/api/dashboard/stats/route.ts, line 24 selects only 'createdAt' and line 55 maps 'log.createdAt',
-    // ignoring 'log.date'. Since createdAt is today, the workout is mapped to today instead of yesterday!
-    // We document whether streak considers log.date or only log.createdAt.
-    const streakValue = data.data?.streak ?? data.data?.stats?.streak;
-    console.log(`[AUDIT EVIDENCE] Streak value for workout logged with custom date "${yesterdayDateStr}" and today's createdAt: ${streakValue}`);
+    expect(data.data.streak).toBe(0);
   });
 });

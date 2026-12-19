@@ -1,3 +1,4 @@
+import { JournalIllustration } from "@/components/brand/journal-illustration";
 import React from "react";
 import { Clock, Droplet, Loader2, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,21 +9,22 @@ import type { WaterLog } from "../types";
 interface WaterIntakeLogProps {
   logs: WaterLog[];
   isLoading: boolean;
-  onDelete: (id: string) => void;
+  onDelete?: (id: string) => void;
+  date?: string;
 }
 
-export function WaterIntakeLog({ logs, isLoading, onDelete }: WaterIntakeLogProps) {
+export function WaterIntakeLog({ logs, isLoading, onDelete, date }: WaterIntakeLogProps) {
   return (
     <Card className="border-border/70 bg-card  shadow-lg">
       <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-border/40">
         <div>
           <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
             <Clock className="size-4 text-cyan-700 dark:text-cyan-400" />
-            Today&apos;s Fluid Intake Stream
+            {date ? `Water logs for ${date}` : "Water log"}
           </CardTitle>
-          <CardDescription className="text-xs text-muted-foreground">
-            Individual volumetric timestamps logged for today&apos;s recovery cycle
-          </CardDescription>
+          {!date && <CardDescription className="text-xs text-muted-foreground">
+            Water recorded today
+          </CardDescription>}
         </div>
         <Badge variant="outline" className="text-xs font-mono border-cyan-500/30 text-cyan-700 dark:text-cyan-400 bg-cyan-500/10">
           {logs.length} Entries
@@ -34,19 +36,17 @@ export function WaterIntakeLog({ logs, isLoading, onDelete }: WaterIntakeLogProp
           <div className="flex flex-col items-center justify-center p-12 space-y-3">
             <Loader2 className="size-8 text-cyan-700 dark:text-cyan-400 animate-spin" />
             <p className="text-xs font-mono text-muted-foreground">
-              Syncing hydration log...
+              Loading water log…
             </p>
           </div>
         ) : logs.length === 0 ? (
           <div className="py-12 text-center text-xs text-muted-foreground space-y-3">
-            <div className="size-12 rounded-2xl bg-muted/20 border border-border/70 flex items-center justify-center mx-auto">
-              <Droplet className="size-6 text-muted-foreground/50" />
-            </div>
+            <JournalIllustration scene="walk" className="journal-state-art" sizes="112px" />
             <div className="space-y-1">
-              <p className="font-semibold text-foreground text-sm">No hydration logs recorded today</p>
-              <p className="text-xs text-muted-foreground">
-                Tap any vessel above or use the quick custom slider to record intake.
-              </p>
+              <p className="font-semibold text-foreground text-sm">{date ? "No water entries for this day" : "No hydration logs recorded today"}</p>
+              {!date && <p className="text-xs text-muted-foreground">
+                Use a preset amount or enter your own.
+              </p>}
             </div>
           </div>
         ) : (
@@ -85,7 +85,7 @@ export function WaterIntakeLog({ logs, isLoading, onDelete }: WaterIntakeLogProp
                     </div>
                   </div>
 
-                  <Button
+                  {onDelete && <Button
                     variant="ghost"
                     size="icon"
                     onClick={() => onDelete(log._id)}
@@ -93,7 +93,7 @@ export function WaterIntakeLog({ logs, isLoading, onDelete }: WaterIntakeLogProp
                     aria-label="Delete water log"
                   >
                     <Trash2 className="size-3.5" />
-                  </Button>
+                  </Button>}
                 </div>
               );
             })}

@@ -26,24 +26,14 @@ test.describe("Journey 07: Profile, Security, and Notification Settings", () => 
     await page.goto("/profile");
     await page.waitForLoadState("networkidle");
 
-    // 2. Update weight via PATCH /api/profile
-    const updateRes = await fetch(`${baseURL || "http://localhost:3000"}/api/profile`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        Cookie: `accessToken=${accessToken}; refreshToken=${refreshToken}`,
-      },
-      body: JSON.stringify({
-        weight: 84,
-        activityLevel: "very_active",
-      }),
-    });
-    expect(updateRes.status).toBe(200);
+    await page.getByLabel("Body weight (kg)").fill("84");
+    await page.getByLabel("Activity level").selectOption("very_active");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await expect(page.getByText("Profile saved")).toBeVisible();
 
     // 3. Reload page and assert persisted values
     await page.reload();
-    await page.waitForLoadState("networkidle");
+    await expect(page.getByLabel("Activity level")).toHaveValue("very_active");
 
     const updatedProfile = await Profile.findOne({ user: user._id });
     expect(updatedProfile?.weight).toBe(84);
@@ -73,18 +63,18 @@ test.describe("Journey 07: Profile, Security, and Notification Settings", () => 
     // Verify success toast
     await expect(page.getByText(/Security credentials updated successfully/i)).toBeVisible({ timeout: 10_000 });
 
-    // 3. AUDIT check: Did change password invalidate active refresh tokens in MongoDB?
-    // In src/app/api/auth/change-password/route.ts, it only updates user.password and does not clear refreshToken.
     const userDocAfter = await User.findById(user._id).select("+refreshToken +previousRefreshToken");
-    const didInvalidateRefreshToken = !userDocAfter?.refreshToken;
-    console.log(`[AUDIT EVIDENCE] Does POST /api/auth/change-password invalidate existing refreshToken? ${didInvalidateRefreshToken ? "YES" : "NO (tokens remain active until expiry/logout)"}`);
+    expect(userDocAfter).not.toBeNull();
+    expect(userDocAfter?.refreshToken).toBeFalsy();
 
     // 4. Verify login with NEW password succeeds
+    await page.goto("about:blank");
     await context.clearCookies();
     await loginViaUI(page, user.email, newPassword);
     await page.waitForURL(/.*\/dashboard/, { timeout: 15_000 });
 
     // 5. Verify login with OLD password fails
+    await page.goto("about:blank");
     await context.clearCookies();
     await loginViaUI(page, user.email, originalPassword);
     const errorBanner = page.locator('[data-testid="auth-error-banner"]');
