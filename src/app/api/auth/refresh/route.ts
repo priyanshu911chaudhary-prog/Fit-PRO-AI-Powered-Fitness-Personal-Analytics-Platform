@@ -7,6 +7,7 @@ import { withHandler } from "@/lib/api/with-handler";
 import { REFRESH_COOKIE_NAME, setAuthCookies } from "@/lib/auth/cookies";
 import { verifyRefreshToken } from "@/lib/auth/jwt";
 import { User } from "@/models/user";
+import { env } from "@/lib/env";
 
 export const POST = withHandler(async (req: NextRequest) => {
   let incomingToken = req.cookies.get(REFRESH_COOKIE_NAME)?.value;
@@ -81,12 +82,13 @@ export const POST = withHandler(async (req: NextRequest) => {
 export const GET = withHandler(async (req: NextRequest) => {
   const url = new URL(req.url);
   const rawRedirectTarget = url.searchParams.get("redirect");
-  const safeRedirectUrl = getSafeRedirectUrl(rawRedirectTarget, req.url);
+  // Render's upstream request URL can contain the container's internal host and port.
+  const safeRedirectUrl = getSafeRedirectUrl(rawRedirectTarget, env.APP_URL);
   const safeRedirectPath = `${safeRedirectUrl.pathname}${safeRedirectUrl.search}${safeRedirectUrl.hash}`;
 
   const loginTarget = new URL(
     `/login?redirect=${encodeURIComponent(safeRedirectPath)}`,
-    req.url
+    env.APP_URL
   );
 
   const incomingToken = req.cookies.get(REFRESH_COOKIE_NAME)?.value;
