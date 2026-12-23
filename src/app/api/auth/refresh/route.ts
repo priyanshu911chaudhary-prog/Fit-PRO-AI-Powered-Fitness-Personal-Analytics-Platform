@@ -79,42 +79,53 @@ export const POST = withHandler(async (req: NextRequest) => {
   return response;
 });
 
-export const GET = withHandler(async (req: NextRequest) => {
+export async function GET(req: NextRequest, context: unknown) {
   const url = new URL(req.url);
-  const rawRedirectTarget = url.searchParams.get("redirect");
+  const isHomeEntry = url.searchParams.get("entry") === "home";
+  const rawRedirectTarget = isHomeEntry ? "/dashboard" : url.searchParams.get("redirect");
   // Render's upstream request URL can contain the container's internal host and port.
   const safeRedirectUrl = getSafeRedirectUrl(rawRedirectTarget, env.APP_URL);
   const safeRedirectPath = `${safeRedirectUrl.pathname}${safeRedirectUrl.search}${safeRedirectUrl.hash}`;
 
-  const loginTarget = new URL(
-    `/login?redirect=${encodeURIComponent(safeRedirectPath)}`,
+  const signedOutTarget = new URL(
+    isHomeEntry ? "/?welcome=1" : `/login?redirect=${encodeURIComponent(safeRedirectPath)}`,
     env.APP_URL
   );
 
+  const signedOut = () => NextResponse.redirect(signedOutTarget, {
+    headers: {
+      "Cache-Control": "private, no-store",
+      "x-request-id": req.headers.get("x-request-id") || crypto.randomUUID(),
+    },
+  });
   const incomingToken = req.cookies.get(REFRESH_COOKIE_NAME)?.value;
   if (!incomingToken) {
-    return NextResponse.redirect(loginTarget);
+    return signedOut();
   }
 
   let decoded;
   try {
     decoded = await verifyRefreshToken(incomingToken);
   } catch {
-    return NextResponse.redirect(loginTarget);
+    return signedOut();
   }
 
-  const user = await User.findById(decoded.userId).select("+refreshToken");
-  if (!user || incomingToken !== user.refreshToken) {
-    return NextResponse.redirect(loginTarget);
-  }
+  return withHandler(async () => {
+    const user = await User.findById(decoded.userId).select("+refreshToken");
+    if (!user || incomingToken !== user.refreshToken) {
+      return signedOut();
+    }
 
-  const accessToken = await user.generateAccessToken();
-  const newRefreshToken = await user.generateRefreshToken();
+    const accessToken = await user.generateAccessToken();
+    const newRefreshToken = await user.generateRefreshToken();
 
-  user.refreshToken = newRefreshToken;
-  await user.save();
+    user.refreshToken = newRefreshToken;
+    await user.save();
 
-  const response = NextResponse.redirect(safeRedirectUrl);
-  setAuthCookies(response, accessToken, newRefreshToken);
-  return response;
-});
+    const response = NextResponse.redirect(safeRedirectUrl, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+    setAuthCookies(response, accessToken, newRefreshToken);
+    return response;
+  })(req, context);
+}

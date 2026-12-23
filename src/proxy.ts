@@ -123,12 +123,17 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // 4. If user already authenticated and visits the root landing page (/)
-  if (pathname === "/" && payload) {
-    const dest = payload.hasProfile ? "/dashboard" : "/onboarding";
-    return applySecurityHeaders(
-      NextResponse.redirect(new URL(dest, request.url))
-    );
+  // The refresh cookie is scoped to /api/auth, so the root cannot tell an
+  // expired access token from a signed-out visit until that endpoint checks it.
+  if (pathname === "/") {
+    const destination = payload
+      ? payload.hasProfile ? "/dashboard" : "/onboarding"
+      : request.nextUrl.searchParams.get("welcome") === "1" ? null : "/api/auth/refresh?entry=home";
+    if (destination) {
+      const response = NextResponse.redirect(new URL(destination, process.env.APP_URL || request.url));
+      response.headers.set("Cache-Control", "private, no-store");
+      return applySecurityHeaders(response);
+    }
   }
 
   return applySecurityHeaders(NextResponse.next());
