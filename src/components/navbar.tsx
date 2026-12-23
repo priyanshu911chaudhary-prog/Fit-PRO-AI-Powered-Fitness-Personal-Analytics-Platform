@@ -8,6 +8,7 @@ import { useAuth } from "@/context/auth-context";
 import { FitProLogo } from "@/components/brand/fit-pro-logo";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { InstallAppButton } from "@/components/install-app-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -40,6 +41,7 @@ export function Navbar() {
           <FitProLogo size={32} />fit-PRO
         </Link>
         <div className="nav-actions">
+          {(pathname === "/" || isAuthenticated) && <InstallAppButton />}
           <ThemeToggle />
           {isAuthenticated && user ? <>
             <NotificationBell />

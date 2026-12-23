@@ -2,6 +2,8 @@
   "name": "Fit-PRO Fitness & Wellness",
   "short_name": "Fit-PRO",
   "start_url": "/",
+  "id": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0a0a0c",
   "theme_color": "#2445bc",
@@ -14,6 +16,11 @@
     {
       "src": "/fit-pro-logo.png",
       "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/fit-pro-icon-512.png",
+      "sizes": "512x512",
       "type": "image/png"
     }
   ]
