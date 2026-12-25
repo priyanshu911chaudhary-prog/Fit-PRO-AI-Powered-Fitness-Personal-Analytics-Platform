@@ -88,7 +88,7 @@ export const PATCH = withHandler(
         {
           $set: { title: body.title },
         },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
 
       if (!conversation) {

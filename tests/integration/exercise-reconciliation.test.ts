@@ -38,7 +38,7 @@ describe("Exercise Legacy Reconciliation & Idempotency", () => {
           category: "strength",
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     // 2. Seed preserved ambiguous composite exercise records
@@ -52,7 +52,7 @@ describe("Exercise Legacy Reconciliation & Idempotency", () => {
           category: "strength",
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     await Exercise.findOneAndUpdate(
@@ -65,7 +65,7 @@ describe("Exercise Legacy Reconciliation & Idempotency", () => {
           category: "strength",
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     // 3. Seed historical workout log referencing Bent-Over Dumbbell Rows
@@ -86,7 +86,7 @@ describe("Exercise Legacy Reconciliation & Idempotency", () => {
           totalDuration: 45,
         },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     // 4. Seed curated exercises with expected aliases for legacy reconciliation assertions
@@ -104,7 +104,7 @@ describe("Exercise Legacy Reconciliation & Idempotency", () => {
             aliases: { $each: [item.legacy, item.legacy.toLowerCase()] },
           },
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       );
     }
   }, 30000);

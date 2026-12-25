@@ -16,6 +16,7 @@ export const POST = withHandler(async (req: NextRequest) => {
     limit: 10,
     windowSeconds: 60 * 60,
     message: "Too many verification requests from this network. Please try again after an hour.",
+    failClosed: true,
   });
 
   const body = await validateBody(req, resendVerificationSchema);
@@ -27,6 +28,7 @@ export const POST = withHandler(async (req: NextRequest) => {
     limit: 3,
     windowSeconds: 15 * 60,
     message: "Too many verification requests for this email. Please wait 15 minutes before requesting again.",
+    failClosed: true,
   });
 
   const user = await User.findOne({ email: body.email });

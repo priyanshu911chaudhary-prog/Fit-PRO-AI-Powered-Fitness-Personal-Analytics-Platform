@@ -28,7 +28,7 @@ async function deliverOutboxRecord(outboxDoc: IEmailOutbox, jobId?: string): Pro
   const record = await EmailOutbox.findOneAndUpdate(
     {
       _id: outboxDoc._id,
-      status: { $in: ["pending", "processing"] },
+      status: "pending",
     },
     {
       $set: { status: "processing" },
