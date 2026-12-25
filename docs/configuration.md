@@ -12,9 +12,9 @@ All runtime environment variables are validated at server startup by `src/lib/en
 |---|:---:|---|---|---|
 | `NODE_ENV` | **Yes** | `development` | Core runtime, next.js, providers | Controls optimization, cookie security (`secure: true`), and failsafe AI provider guards. Allowed values: `development`, `test`, `production`. |
 | `APP_URL` | **Yes** | `http://localhost:3000` | Redirects, cookies, emails | Base canonical URL for OAuth callbacks, email links, and redirect validation. |
-| `MONGODB_URI` | **Yes** | — | `src/lib/db.ts`, Mongoose models | MongoDB connection string (Atlas M0+ or self-hosted). In development, falls back to `mongodb://127.0.0.1:27017/fit-pro` if unset. |
+| `MONGODB_URI` | **Yes** | `mongodb://127.0.0.1:27017/fit-pro` | `src/lib/db.ts`, Mongoose models | MongoDB connection string for the application database. |
 | `MONGODB_URI_TEST` | **No** (Req in Tests) | — | `tests/helpers/db-guard.ts` | Dedicated test database URI. Refuses to run tests if missing or if the database name does not contain `test`. |
-| `REDIS_URL` | **Yes** (Recommended) | `redis://127.0.0.1:6379` | `src/lib/redis/client.ts`, `src/lib/queues/connection.ts` | Redis connection URL for distributed rate limiting, cache-aside, and BullMQ job queues. If unreachable, caching and rate limiting fail open safely. |
+| `REDIS_URL` | **Yes** | `redis://127.0.0.1:6379` | `src/lib/redis/client.ts`, `src/lib/queues/connection.ts` | Redis-compatible service for caching, rate limiting, and BullMQ. Cache reads can fall back to MongoDB; rate-limit behavior depends on the route. Sensitive auth and email-send limits fail closed with a temporary service error if Redis is unavailable. |
 | `ACCESS_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing stateless HS256 access JWTs. |
 | `ACCESS_TOKEN_EXPIRATION` | No | `15m` | `src/lib/auth/jwt.ts` | Lifetime for access tokens (e.g. `15m`, `1h`). |
 | `REFRESH_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing HS256 refresh JWTs. |
@@ -32,8 +32,8 @@ All runtime environment variables are validated at server startup by `src/lib/en
 | `MAILTRAP_API_TOKEN` | Required if `EMAIL_PROVIDER=mailtrap` | — | `src/lib/email/mailtrap.ts` | Mailtrap HTTPS API Token (Transactional stream). |
 | `EMAIL_FROM` | No | `Fit-PRO <hello@fit-pro.publicvm.com>` | `src/lib/email/mailtrap.ts` | Verified sender address for outbound transactional emails. |
 | `EMAIL_PAYLOAD_SECRET` | No | Defaults to `ACCESS_TOKEN_SECRET` | `src/lib/email/crypto.ts` | 32-character secret for encrypting outbox tokens/links at rest in MongoDB. |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | **Yes** (Prod Push) | — | Browser PushManager | VAPID Public Key for browser web push subscriptions. |
-| `VAPID_PRIVATE_KEY` | **Yes** (Prod Push) | — | `src/workers/processors/notification.processor.ts` | VAPID Private Key for web push notification delivery. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Optional | — | Browser PushManager | VAPID public key. Set with the matching private key to enable browser push. |
+| `VAPID_PRIVATE_KEY` | Optional | — | `src/workers/processors/notification.processor.ts` | VAPID private key. Set with the matching public key to enable browser push. |
 | `VAPID_SUBJECT` | No | `mailto:support@fitpro.local` | `src/workers/processors/notification.processor.ts` | VAPID contact URI (email or HTTPS URL). |
 | `ADMIN_API_KEY` | Optional | — | `src/app/api/admin/queues/route.ts` | Shared machine-to-machine header key (`x-admin-key`) for queue monitoring without user session. |
 
@@ -45,7 +45,7 @@ All runtime environment variables are validated at server startup by `src/lib/en
    ```bash
    cp .env.example .env
    ```
-2. For local development, `.env.example` provides safe defaults for secrets, tokens, and fallback keys.
+2. `.env.example` points to local MongoDB and Redis. Replace placeholder secrets with unique local values and keep `.env` out of Git.
 3. Configure your local or development MongoDB database:
    ```bash
    MONGODB_URI=mongodb://127.0.0.1:27017/fit-pro
@@ -109,7 +109,7 @@ Fit-PRO uses two distinct MongoDB databases to ensure complete test safety:
 | `Environment validation failed: MONGODB_URI is required` | Missing `.env` file or variable not exported. | Verify `.env` exists in root and contains `MONGODB_URI`. |
 | `Environment validation failed: MAILTRAP_API_TOKEN is required` | `NODE_ENV=production` with `EMAIL_PROVIDER=mailtrap` but no token. | Provide a valid Mailtrap API token in `.env`. |
 | `SAFETY ABORT: MONGODB_URI_TEST database does not contain "test"` | Test runner pointed at primary or production database. | Set `MONGODB_URI_TEST=mongodb://127.0.0.1:27017/fit-pro-test`. |
-| Redis connection warning in logs | Redis daemon not running or incorrect `REDIS_URL`. | Check `docker ps` for redis container or local redis-server. System automatically falls back to MongoDB for caching and rate limiting. |
+| Redis connection warning in logs | Redis-compatible service is stopped or `REDIS_URL` is incorrect. | Check the service and URL. Cache operations can fall back to MongoDB; sensitive rate-limited routes return a temporary error until Redis is available. |
 | BullMQ worker does not process jobs | Worker process not started or Redis unavailable. | Run `npm run worker` in a dedicated process alongside `npm run dev`. |
 | Playwright E2E port conflict | Existing process listening on port 3100. | Free port 3100 and run `npm run test:e2e`. |
 

@@ -1,28 +1,25 @@
-# Fit-PRO AI coach and plan generation
+# AI coach and plans
 
-Both coach endpoints use one LangGraph workflow. It retrieves relevant app references, asks Gemini whether to call the journal tools, and runs only the validated read operations. The answer request receives the resulting evidence and can stream text over SSE. MongoDB stores the conversation. Both endpoints can replay a completed reply for the same conversation and client message ID.
+Fit-PRO uses Gemini for the streaming coach and meal/workout plan generation. LangGraph coordinates the coach flow; LangChain tool schemas validate its read-only journal tools.
 
-The meal and workout planners ask Gemini for catalog IDs and quantities. The server checks the IDs against the allowed options. Workout choices use the user's available equipment. Meal choices use dietary labels where the catalog has them, and the nutrition engine computes the portion totals. The shared catalogs receive no writes from these endpoints.
+## Coach request flow
 
-## Enable AI in a deployment
+1. The authenticated route validates the message and prepares an idempotent conversation turn.
+2. The graph retrieves matching public Fit-PRO references. Atlas Vector Search is optional; keyword retrieval remains available without it.
+3. Gemini may select read-only tools for the signed-in user's recent workouts or meals. The server builds that context from the authenticated user's MongoDB records; tool calls cannot choose another user or mutate the journal.
+4. Gemini receives the question and selected evidence and streams the answer to the browser using server-sent events.
+5. A complete answer is saved to the user's conversation. Interrupted or incomplete generation is not saved as a completed reply.
 
-Set `GEMINI_API_KEY` on the server. `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL` select the generation models. The fallback can take over before the stream sends text. An interrupted answer is reported as an error and stays out of conversation history.
+The prompt treats journal and retrieved text as data, limits the response to general wellness guidance, and directs medical questions to a qualified professional. These controls improve behavior but do not make generated advice medical care.
 
-The coach can retrieve its built-in reference text by keyword in every environment. To enable semantic retrieval on MongoDB Atlas, run `npm run ai:index` with the deployment's `MONGODB_URI` and `GEMINI_API_KEY`. Use an account that can create Atlas Search indexes. Wait for `coach_knowledge_vector` to become queryable, then set `AI_VECTOR_SEARCH=true` on the web service. Repeat the indexing command when the references change. [Atlas Vector Search index setup](https://www.mongodb.com/docs/vector-search/indexes/vector-search-type/)
+## Plans
 
-The index contains embeddings of public Fit-PRO reference text. Gemini receives the current question for embedding when vector search is enabled. The generation request can include conversation history, selected profile preferences, and journal results selected through tools for the signed-in user. Journal records are excluded from the vector index.
+Meal and workout plans use profile preferences. The model proposes catalog-backed items; server validation checks proposed IDs and the application computes nutrition values from catalog data. The API persists plans only after the generated output passes validation.
 
-## Portfolio scope
+## Configuration
 
-- **AI engineering** uses Gemini, prompt design, structured output, LangChain tool schemas, LangGraph routing, RAG, embeddings, and Atlas Vector Search.
-- **Application engineering** uses TypeScript, React, Next.js, REST, session authentication, MongoDB, and Redis. Docker packages the web process, catalog bootstrap, and BullMQ worker. GitHub Actions exercises the code with test databases and browser journeys.
+Set `GEMINI_API_KEY` on the server. `GEMINI_MODEL` selects the primary model and `GEMINI_FALLBACK_MODEL` can be used before answer text begins. The key is never sent to the browser.
 
-## Feature roadmap
+Semantic retrieval is optional. Set `AI_VECTOR_SEARCH=true` only after running `npm run ai:index` against the target MongoDB Atlas database and confirming the `coach_knowledge_vector` index is queryable. The index contains public reference text, not private journal records. Gemini embeds the query when vector retrieval is enabled.
 
-| Priority | Feature | User workflow and engineering scope |
-| --- | --- | --- |
-| 2 | Repeat meals and workout templates | Save frequent meals and routines, reuse them from an existing log, and edit portions or sets before saving. Preserve historical values when catalog details change. |
-| 3 | Plan adherence and substitutions | Turn a planned item into an editable logging draft, swap it for a catalog option matching the user's preferences, and track completion from confirmed logs. |
-| 4 | Personal reports and export | Compare selected periods and download activity in CSV. If the app needs cross-period analytics at higher scale, consider PostgreSQL for a reporting read model and measure the query improvement. |
-
-The dashboard now includes a weekly progress review. Each review uses the viewer's local Monday-to-Sunday calendar and their current targets. It shows logged workouts, protein, and water, counts the days with entries, and links to the dated journals. Suggestions come from the measured progress and work without a model call. Scheduled delivery is a possible follow-up using the existing worker and notification preferences.
+Tests use a deterministic mock provider and do not consume live Gemini quota. For deployment checks, use a controlled account and verify the streamed response and saved conversation in the app.

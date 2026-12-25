@@ -1,140 +1,40 @@
-# Fit-PRO Production Deployment Runbook
+# Deployment
 
-This guide describes the production deployment architecture, prerequisites, container configurations, and operational checklist for the Fit-PRO platform.
+The tracked Render configuration is [`render.yaml`](../render.yaml). It defines the `fit-pro-journal` Docker web service and a Redis-compatible `fit-pro-queues` Key Value service in the Singapore region.
 
----
+## Render service layout
 
-## 1. Supported Architecture & Runtime Versions
+Render starts the container with `node render-start.mjs`. That entry point bootstraps missing food and exercise catalog records, then starts the Next.js server and BullMQ worker as child processes in the same web service. The worker handles email, notifications, and leaderboard jobs. This single-instance arrangement keeps the current free-tier setup small; it does not isolate or independently scale web and worker resources.
 
-- **Node.js**: `v22.x` or `v24.x` (Target container base image: `node:24-bookworm-slim`).
-- **Web Application Process**: Next.js 16 standalone Node server (`server.js`) listening on `PORT=3000`.
-- **Background Worker Process**: BullMQ worker bundled as a single CommonJS module (`dist/worker.cjs`) via `scripts/build-worker.ts`.
-- **Database**: MongoDB 7.0+ (Replica set required for change streams / multi-document transactions, e.g. MongoDB Atlas M0+).
-- **In-Memory Cache & Queues**: Redis 7.0+ (Standalone or managed Redis with append-only file persistence enabled).
-- **Reverse Proxy**: Nginx or cloud load balancer terminating TLS/HTTPS and routing traffic to the Next.js process on port 3000.
+Configure the values marked `sync: false` in Render: `MONGODB_URI`, `GEMINI_API_KEY`, `MAILTRAP_API_TOKEN`, and `EMAIL_FROM`. The Blueprint supplies `APP_URL`, `REDIS_URL`, the mail provider, and generated token/encryption secrets. OAuth and web push need their respective extra variables if those options are enabled; see [configuration](configuration.md).
 
----
+The app's health check is `/api/health`. It checks web-service health; it does not prove that email delivery, Gemini, OAuth, push, or every scheduled job is working.
 
-## 2. External Services & Production Prerequisites
+## First deploy and smoke checks
 
-Before deploying to production, the following external infrastructure must be provisioned:
+1. Confirm MongoDB allows connections from the Render service and that `MONGODB_URI` selects the intended database.
+2. Confirm Render's Key Value service is available and the web service has the expected `REDIS_URL` reference.
+3. Confirm secrets and provider values in the Render dashboard without copying secret values into logs or source control.
+4. Wait for the web service health check to pass, then open [fit-pro.live](https://fit-pro.live).
+5. Check `/api/health`, then sign in with a test account and verify catalog-backed meal/workout logging, session refresh, and dashboard reload.
+6. If you need to verify outbound email or live AI, use a controlled test account and check the provider logs and the app's outbox records. E2E CI uses mock email and AI providers.
+7. Verify the worker starts in Render logs and that queue processing and scheduled recovery are active.
 
-1. **MongoDB Atlas (or Self-Hosted Replica Set)**:
-   - Primary database URI configured in `MONGODB_URI`.
-   - Ensure network access/IP whitelisting allows connections from your production hosts/containers.
-2. **Redis Service**:
-   - URL configured in `REDIS_URL`.
-   - Used by BullMQ for background queues (email, notification, leaderboard) and for atomic rate limiting.
-3. **Google Gemini AI API Key**:
-   - Valid API key from [Google AI Studio](https://aistudio.google.com/) configured in `GEMINI_API_KEY`.
-   - Generation model configured in `GEMINI_MODEL`. The default is `gemini-3.8-flash`. [Gemini model catalog](https://ai.google.dev/gemini-api/docs/models)
-4. **Email Delivery (Mailtrap HTTPS API)**:
-   - Mailtrap transactional stream API token configured in `MAILTRAP_API_TOKEN`.
-   - Domain must have verified SPF, DKIM, and DMARC DNS records.
-   - Verified sender email set in `EMAIL_FROM` (e.g., `Fit-PRO <hello@fit-pro.live>`).
-5. **Web Push VAPID Keypair**:
-   - Generated via `npx web-push generate-vapid-keys`.
-   - Public key set in `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
-   - Private key set in `VAPID_PRIVATE_KEY`.
-   - Contact email set in `VAPID_SUBJECT` (e.g., `mailto:support@fit-pro.live`).
-6. **OAuth 2.0 Credentials (Optional)**:
-   - **Google**: Configure authorized redirect URI (`https://<domain>/api/auth/google/callback`) in Google Cloud Console. Set `GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`.
-   - **Microsoft**: Configure authorized redirect URI (`https://<domain>/api/auth/microsoft/callback`) in Azure Entra ID. Set `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET`.
-7. **Secrets**:
-   - `ACCESS_TOKEN_SECRET`: Minimum 32-character high-entropy secret.
-   - `REFRESH_TOKEN_SECRET`: Minimum 32-character high-entropy secret.
-   - `EMAIL_PAYLOAD_SECRET`: Minimum 32-character secret for encrypting outbox records at rest.
-   - `ADMIN_API_KEY`: Optional 32-character secret for monitoring `/api/admin/queues`.
+The MongoDB email, notification, and leaderboard outboxes are the durable records used to recover pending work after a worker restart. Queue state and rate-limit/cache state live in Redis. The free Render Key Value plan does not persist its data, so queued Redis jobs can be lost on a restart; startup recovery drains pending outbox records and re-registers schedulers.
 
----
+## Local Docker Compose
 
-## 3. Production Build & Packaging
+The root [`compose.yaml`](../compose.yaml) is a self-hosted development/single-host option. It runs two web containers behind Nginx, one separate worker, and local MongoDB and Redis. It is not the service layout Render uses. Before using it for a public deployment, provide durable, backed-up databases, TLS and host security, monitoring, and an appropriate worker/Redis plan.
 
-The application build compiles both the Next.js standalone web server and the standalone worker bundle:
-
-```bash
-# 1. Clean reproducible dependency install
-npm ci
-
-# 2. Build Next.js standalone application and worker bundle
-npm run build
-```
-
-This generates:
-- `.next/standalone/`: Next.js minimal self-contained production server (`server.js`).
-- `.next/static/`: Static client assets (must be copied to `.next/standalone/.next/static`).
-- `public/`: Public static assets (must be copied to `.next/standalone/public`).
-- `dist/worker.cjs`: Bundled BullMQ background processor.
-
----
-
-## 4. Deployment via Docker & Compose
-
-The repository includes a production-grade multi-stage `Dockerfile` and `compose.yaml`:
-
-### 4.1 Multi-Stage Dockerfile Highlights
-- **Build Stage**: Runs in `node:24-bookworm-slim`, compiles standalone web application and `dist/worker.cjs` using an in-memory esbuild mock plugin for `server-only`.
-- **Runtime Stage**: Copies only `.next/standalone`, static assets, and `dist/worker.cjs`.
-- **Security**: Runs under a dedicated unprivileged user (`USER nextjs:nodejs`, UID/GID 1001).
-- **Signals**: Next.js and Node handle `SIGTERM` and `SIGINT` gracefully for zero-downtime rolling deploys.
-
-### 4.2 Building and Running with Docker Compose
-```bash
-# 1. Validate configuration
+```sh
 docker compose config
-
-# 2. Build container image
-docker compose build
-
-# 3. Start services in background (Nginx, App1, App2, Worker, Redis)
-docker compose up -d
-
-# 4. Check service status
+docker compose up --build -d
 docker compose ps
-
-# 5. Tail logs
-docker compose logs -f app1 worker
+docker compose logs --tail=100 app1 app2 worker nginx
 ```
 
-### 4.3 Running Standalone on Host / VM
-If deploying directly to virtual machines or systemd without Docker:
+The Compose health checks call `/api/health`. Stop the stack with `docker compose down`; add `-v` only when you intentionally want to delete the local MongoDB and Redis volumes.
 
-```bash
-# Terminal 1: Run Next.js Application Server
-NODE_ENV=production node dist/bootstrap-catalogs.cjs
-NODE_ENV=production PORT=3000 node .next/standalone/server.js
+## Build verification
 
-# Terminal 2: Run BullMQ Background Worker
-NODE_ENV=production node dist/worker.cjs
-```
-
----
-
-## 5. Catalog Seeding & Database Initialization
-
-The production Docker entry points initialize the curated food and exercise catalogs before starting the server. They use the application's runtime `MONGODB_URI` and insert missing canonical entries. Existing catalog documents and activity logs keep their IDs. The `seed:exercises` and `seed:meals` commands are available for deliberate reconciliation of legacy entries.
-
-After deploy, request `/api/foods?limit=1` and `/api/exercises?limit=1` and check each response's `data.total`. A clean database should contain 366 foods and 312 exercises. Open Meal and Workout and save one entry from each picker to verify the stored catalog references.
-
-Set `GEMINI_API_KEY` in Render for the coach and plan generation. Semantic retrieval setup is documented in [the AI coach guide](./ai-coach.md).
-
----
-
-## 6. Pre-Flight Deployment Checklist
-
-Before routing live traffic to the deployment:
-
-- [ ] `npm run lint`: Clean (0 errors, 0 warnings).
-- [ ] `npx tsc --noEmit`: Clean (0 diagnostic errors).
-- [ ] `npm test`: Unit, component, API, and integration suites pass.
-- [ ] `npm run test:e2e`: Playwright journeys pass.
-- [ ] `npm run build`: Successfully generated standalone build and `dist/worker.cjs`.
-- [ ] `docker compose config`: Exits with code 0.
-- [ ] `.env` file verified excluded from Git (`git status --ignored`).
-- [ ] `NODE_ENV` is set to `production`.
-- [ ] `EMAIL_PROVIDER` is set to `mailtrap` with valid `MAILTRAP_API_TOKEN` and verified `EMAIL_FROM` domain.
-- [ ] `GEMINI_API_KEY` is configured and live generation verified.
-- [ ] `MONGODB_URI` points to durable production replica set.
-- [ ] `REDIS_URL` points to production Redis instance.
-- [ ] Both web app (`server.js`) and background worker (`dist/worker.cjs`) are running and healthy.
-- [ ] Health check endpoint `/api/admin/queues` returns status `200` with `redis.isReady: true`.
+The Docker build runs the Next.js standalone build and bundles the worker. CI checks lint, TypeScript, Vitest, E2E journeys, and the production build before changes are merged. Run the same checks locally using the commands in the [test guide](../tests/README.md).

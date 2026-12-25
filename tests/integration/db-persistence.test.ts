@@ -99,7 +99,7 @@ describe("Showcase: Integration Tests -> Database Persistence & Isolation", () =
     const updated = await WaterLog.findByIdAndUpdate(
       savedWater._id,
       { $inc: { amountMl: 250 } },
-      { new: true }
+      { returnDocument: "after" }
     );
     expect(updated?.amountMl).toBe(750);
   });

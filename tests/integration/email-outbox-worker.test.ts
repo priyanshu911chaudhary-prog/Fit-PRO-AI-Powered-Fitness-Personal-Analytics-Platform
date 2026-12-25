@@ -171,6 +171,44 @@ describe("Integration: Asynchronous Email Delivery, Outbox Durability & Worker R
     expect(sendEmailSpy).not.toHaveBeenCalled();
   });
 
+  it("allows only one concurrent worker to claim and send a pending outbox email", async () => {
+    const testEmail = `test-email-${Date.now()}@example.com`;
+    let releaseDelivery!: () => void;
+    const deliveryGate = new Promise<void>((resolve) => {
+      releaseDelivery = resolve;
+    });
+    const sendEmailSpy = vi.spyOn(emailLib, "sendEmail").mockImplementation(async () => {
+      await deliveryGate;
+      return { success: true, messageId: "mt-concurrent-claim" };
+    });
+
+    const { outboxId } = await enqueueEmailVerification({
+      recipientEmail: testEmail,
+      fullName: "Concurrent Claim Tester",
+      verificationLink: "https://example.com/verify-email/concurrent-claim-token",
+    });
+    const makeJob = (id: string) => ({
+      id,
+      name: EMAIL_JOBS.SEND_VERIFICATION,
+      data: { outboxId },
+      attemptsMade: 0,
+    }) as any;
+
+    const firstDelivery = emailProcessor(makeJob("job-concurrent-1"));
+    await vi.waitFor(() => expect(sendEmailSpy).toHaveBeenCalledTimes(1));
+    const secondDelivery = emailProcessor(makeJob("job-concurrent-2"));
+    await new Promise<void>((resolve) => setTimeout(resolve, 25));
+    const sendCountWhileFirstDeliveryIsPending = sendEmailSpy.mock.calls.length;
+
+    releaseDelivery();
+    await expect(Promise.all([firstDelivery, secondDelivery])).resolves.toEqual([
+      { success: true, outboxId },
+      { success: true, outboxId },
+    ]);
+    expect(sendCountWhileFirstDeliveryIsPending).toBe(1);
+    expect((await EmailOutbox.findById(outboxId))?.status).toBe("sent");
+  });
+
   it("outbox recovery drains pending records in batches", async () => {
     const testEmail = `test-email-${Date.now()}@example.com`;
     vi.spyOn(emailLib, "sendEmail").mockResolvedValue({ success: true, messageId: "mt-batch-123" });
