@@ -12,9 +12,11 @@ The baseline commit can be located with `git log -1 --format=%H -- docs/engineer
 
 - [x] Complete [Phase 2 dashboard and history measurements](phase-2.md) and verify first-read consistency.
 
+- [x] Validate [Phase 3 queue recovery](phase-3.md) and document [operations](queues.md).
+
 ## Next action
 
-Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) before Phase 3.
+Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) alongside Phase 3 write latency and retry evidence. Phase 4 remains pending.
 
 ## Ordered milestones
 
