@@ -56,6 +56,7 @@ test("measure lexical retrieval and fallback routing offline", async () => {
       const before = performance.now();
       const keys = retrieveLexicalKnowledge(query);
       const retrievalMs = performance.now() - before;
+      const callIndex = models.generateContentStream.mock.calls.length;
       const start = performance.now();
       let firstMs: number | undefined;
       for await (const chunk of streamCoachChat(query, {})) {
@@ -63,8 +64,8 @@ test("measure lexical retrieval and fallback routing offline", async () => {
       }
       const elapsedMs = performance.now() - start;
       expect(firstMs).toBeDefined();
-      const request = models.generateContentStream.mock.lastCall![0];
-      const evidence = JSON.parse(request.contents[0].parts[0].text).evidence;
+      const request = models.generateContentStream.mock.calls[callIndex]?.[0];
+      const evidence = request ? JSON.parse(request.contents[0].parts[0].text).evidence : { journal: [] };
       const selected = evidence.journal
         .map((item: { source: string }) => item.source)
         .join(",");

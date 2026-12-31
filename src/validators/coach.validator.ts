@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api/api-error";
 import { z } from "zod";
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
@@ -41,3 +42,13 @@ export const updateConversationSchema = z.object({
 export type SendCoachMessageInput = z.infer<typeof sendCoachMessageSchema>;
 export type CreateConversationInput = z.infer<typeof createConversationSchema>;
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
+
+export function conversationPage(params: URLSearchParams) {
+  if (!params.has("limit") && !params.has("offset")) return null;
+  const result = z.object({
+    offset: z.coerce.number().int().min(0).max(1000000),
+    limit: z.coerce.number().int().min(1).max(100),
+  }).safeParse({ offset:params.get("offset") ?? 0, limit:params.get("limit") ?? 50 });
+  if (!result.success) throw new ApiError(400,"Invalid conversation page.");
+  return result.data;
+}

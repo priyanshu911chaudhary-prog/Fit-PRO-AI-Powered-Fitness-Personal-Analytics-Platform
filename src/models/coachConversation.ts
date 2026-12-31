@@ -14,6 +14,7 @@ export interface ICoachConversation extends Document {
   user: mongoose.Types.ObjectId;
   title: string;
   messages: ICoachMessage[];
+  claim?: {token: string; until: Date};
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,6 +59,10 @@ const coachConversationSchema = new Schema<ICoachConversation>(
       trim: true,
     },
     messages: [coachMessageSchema],
+    claim: {
+      type: new Schema({ token: String, until: Date }, { _id: false }),
+      select: false,
+    },
   },
   {
     timestamps: true,

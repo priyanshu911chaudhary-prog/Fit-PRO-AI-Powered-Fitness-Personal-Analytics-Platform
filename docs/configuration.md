@@ -24,7 +24,7 @@ All runtime environment variables are validated at server startup by `src/lib/en
 | `GEMINI_API_KEY` | **Yes** (Prod AI) | `""` | `src/lib/ai/client.ts` | Server key for live Gemini features. |
 | `GEMINI_MODEL` | No | `gemini-3.8-flash` | `src/lib/ai/client.ts` | Primary generation model. |
 | `GEMINI_FALLBACK_MODEL` | No | `gemini-3.5-flash-lite` | `src/lib/ai/client.ts` | Secondary generation model. |
-| `AI_VECTOR_SEARCH` | No | `false` | `src/lib/ai/retrieval.ts` | Enables Atlas Vector Search for coach references after running `npm run ai:index`. |
+| `AI_VECTOR_SEARCH` | No | `false` | `src/lib/ai/retrieval.ts` | Enables Atlas Vector Search for coach references after indexing and passing [vector-only verification](ai-coach.md#optional-vector-search). |
 | `GOOGLE_CLIENT_ID` | Optional | — | `src/app/api/auth/google/route.ts` | OAuth 2.0 Client ID for Google Single Sign-On. |
 | `GOOGLE_CLIENT_SECRET` | Optional | — | `src/app/api/auth/google/callback/route.ts` | OAuth 2.0 Client Secret for Google Single Sign-On. |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Optional | — | Frontend Google One Tap login | Client-side Google OAuth client identifier. |

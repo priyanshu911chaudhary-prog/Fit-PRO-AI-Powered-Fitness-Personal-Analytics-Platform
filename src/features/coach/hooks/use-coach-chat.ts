@@ -241,7 +241,7 @@ export function useCoachChat() {
       const response = await fetch("/api/coach", {
         method: "POST",
         signal: request.signal,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
         body: JSON.stringify({
           message: prompt,
           conversationId: activeConversationId,
@@ -362,7 +362,7 @@ export function useCoachChat() {
           const jsonRes = await fetch("/api/ai/chat", {
             method: "POST",
             signal: request.signal,
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
             body: JSON.stringify({
               message: prompt,
               conversationId: turnConversationId,

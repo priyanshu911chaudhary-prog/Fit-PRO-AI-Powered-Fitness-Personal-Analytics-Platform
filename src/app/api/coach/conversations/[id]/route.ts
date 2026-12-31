@@ -6,21 +6,24 @@ import { withHandler } from "@/lib/api/with-handler";
 import { validateBody } from "@/lib/api/with-validation";
 import { TokenPayload } from "@/lib/auth/jwt";
 import { CoachConversation } from "@/models/coachConversation";
-import { updateConversationSchema } from "@/validators/coach.validator";
+import { conversationPage, updateConversationSchema } from "@/validators/coach.validator";
 
 export const GET = withHandler(
   withAuth(
     async (
-      _req: NextRequest,
+      req: NextRequest,
       context: { params: Promise<{ id: string }> },
       sessionUser: TokenPayload
     ) => {
       const { id } = await context.params;
 
-      const conversation = await CoachConversation.findOne({
+      const page = conversationPage(req.nextUrl.searchParams);
+      const query = CoachConversation.findOne({
         _id: id,
         user: sessionUser.userId,
-      }).lean();
+      });
+      if (page) query.slice("messages", [page.offset, page.limit]);
+      const conversation = await query.lean();
 
       if (!conversation) {
         throw new ApiError(404, "Conversation not found or unauthorized");
@@ -36,7 +39,7 @@ export const GET = withHandler(
             updatedAt: conversation.updatedAt,
           },
         }),
-        { status: 200 }
+        { status: 200, headers: { "Cache-Control": "private, no-store" } }
       );
     }
   )

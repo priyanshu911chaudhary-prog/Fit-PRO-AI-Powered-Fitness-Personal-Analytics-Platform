@@ -21,7 +21,12 @@ export function PlansHeader({
   const pending = workout ? isGeneratingWorkout : isGeneratingMeal;
   return <PageHeading title="Your plans" description="Generate and review meal and workout plans based on your profile.">
     <Button id={workout ? "generate-workout-plan-btn" : "generate-meal-plan-btn"} disabled={pending}
-      onClick={workout ? onGenerateWorkout : onGenerateMeal}>
+      onClick={() => {
+        if (window.confirm("Generate and activate a new " + planType + " plan? This will replace your active plan.")) {
+          if (workout) onGenerateWorkout();
+          else onGenerateMeal();
+        }
+      }}>
       {pending ? "Generating…" : workout ? "Generate workout plan" : "Generate meal plan"}
     </Button>
   </PageHeading>;
