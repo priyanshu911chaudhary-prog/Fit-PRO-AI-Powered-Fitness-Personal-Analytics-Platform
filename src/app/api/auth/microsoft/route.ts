@@ -1,6 +1,7 @@
+import { microsoftIdentity, oauthUser } from "@/lib/auth/oauth";
+import { startSession } from "@/lib/auth/sessions";
 
 import crypto from "crypto";
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError } from "@/lib/api/api-error";
 import { ApiResponse } from "@/lib/api/api-response";
@@ -8,10 +9,6 @@ import { withHandler } from "@/lib/api/with-handler";
 import { setAuthCookies } from "@/lib/auth/cookies";
 import { env } from "@/lib/env";
 import { User } from "@/models/user";
-
-const MS_JWKS = createRemoteJWKSet(
-  new URL("https://login.microsoftonline.com/common/discovery/v2.0/keys")
-);
 
 export async function GET() {
   if (!env.MICROSOFT_CLIENT_ID) {
@@ -71,9 +68,9 @@ export async function GET() {
 
 export const POST = withHandler(async (req: NextRequest) => {
   const body = await req.json().catch(() => ({}));
-  const idToken = body.idToken as string;
+  const idToken = body?.idToken;
 
-  if (!idToken) {
+  if (typeof idToken !== "string" || !idToken) {
     throw new ApiError(400, "Microsoft ID token is required");
   }
 
@@ -81,59 +78,9 @@ export const POST = withHandler(async (req: NextRequest) => {
     throw new ApiError(500, "Microsoft authentication is not configured on this server");
   }
 
-  let payload;
-  try {
-    const verified = await jwtVerify(idToken, MS_JWKS, {
-      audience: env.MICROSOFT_CLIENT_ID,
-    });
-    payload = verified.payload;
-  } catch (err: unknown) {
-    throw new ApiError(400, "Invalid Microsoft ID token", [
-      err instanceof Error ? err.message : "Token verification failed",
-    ]);
-  }
+  const user = await oauthUser(await microsoftIdentity(idToken));
 
-  // Approved Fix 14: Identify user by oid/sub + tid, not email alone
-  const sub = (payload.sub as string) || (payload.oid as string);
-  const tid = payload.tid as string;
-  const uniqueMicrosoftId = `${tid}:${sub}`;
-
-  const email =
-    (payload.preferred_username as string) || (payload.email as string);
-  const name = (payload.name as string) || "Microsoft User";
-
-  if (!sub) {
-    throw new ApiError(400, "Unique Microsoft user identifier not found in token");
-  }
-
-  // Search by unique Microsoft ID first
-  let user = await User.findOne({ microsoftId: uniqueMicrosoftId });
-
-  if (!user && email) {
-    // Check if account with email exists to link
-    user = await User.findOne({ email });
-    if (user && !user.microsoftId) {
-      user.microsoftId = uniqueMicrosoftId;
-      user.isVerified = true;
-      await user.save();
-    }
-  }
-
-  if (!user) {
-    user = await User.create({
-      fullName: name,
-      email: email || `${sub}@microsoft.oauth`,
-      authProvider: "microsoft",
-      isVerified: true,
-      microsoftId: uniqueMicrosoftId,
-    });
-  }
-
-  const accessToken = await user.generateAccessToken();
-  const refreshToken = await user.generateRefreshToken();
-
-  user.refreshToken = refreshToken;
-  await user.save();
+  const { accessToken, refreshToken } = await startSession(user);
 
   const loggedInUser = await User.findById(user._id).select(
     "-password -refreshToken -emailVerificationToken -emailVerificationTokenExpiry -forgotPasswordToken -forgotPasswordTokenExpiry"

@@ -1,3 +1,4 @@
+import { replacePassword } from "@/lib/auth/sessions";
 
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -25,7 +26,7 @@ export const POST = withHandler(
 
     const user = await User.findOne({
       forgotPasswordToken: hashedToken,
-    }).select("+forgotPasswordTokenExpiry +refreshToken +previousRefreshToken +previousRefreshTokenExpiry");
+    }).select("+forgotPasswordTokenExpiry");
 
     if (!user) {
       throw new ApiError(400, "Reset token is invalid or has expired");
@@ -36,14 +37,7 @@ export const POST = withHandler(
       throw new ApiError(400, "Your reset token has expired. Please request a new one.");
     }
 
-    user.password = body.newPassword;
-    user.forgotPasswordToken = undefined;
-    user.forgotPasswordTokenExpiry = undefined;
-    user.refreshToken = undefined;
-    user.previousRefreshToken = undefined;
-    user.previousRefreshTokenExpiry = undefined;
-    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-    await user.save();
+    await replacePassword(user, body.newPassword, hashedToken);
 
     return NextResponse.json(
       new ApiResponse(

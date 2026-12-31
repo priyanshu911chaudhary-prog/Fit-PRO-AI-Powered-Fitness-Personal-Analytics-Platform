@@ -1,81 +1,24 @@
 import { getSafeRedirectUrl } from "@/lib/auth/redirect";
-
+import { rotateSession } from "@/lib/auth/sessions";
 import { NextRequest, NextResponse } from "next/server";
-import { ApiError } from "@/lib/api/api-error";
+import { ApiError, createErrorResponse } from "@/lib/api/api-error";
 import { ApiResponse } from "@/lib/api/api-response";
 import { withHandler } from "@/lib/api/with-handler";
-import { REFRESH_COOKIE_NAME, setAuthCookies } from "@/lib/auth/cookies";
-import { verifyRefreshToken } from "@/lib/auth/jwt";
-import { User } from "@/models/user";
+import { REFRESH_COOKIE_NAME, clearAuthCookies, setAuthCookies } from "@/lib/auth/cookies";
 import { env } from "@/lib/env";
 
 export const POST = withHandler(async (req: NextRequest) => {
-  let incomingToken = req.cookies.get(REFRESH_COOKIE_NAME)?.value;
-
-  if (!incomingToken) {
-    try {
-      const body = await req.json();
-      incomingToken = body.refreshToken;
-    } catch {
-      // Ignore body parsing failure if cookie exists
-    }
+  const raw = req.cookies.get(REFRESH_COOKIE_NAME)?.value ?? (await req.json().catch(()=>null))?.refreshToken;
+  if (raw != null && (typeof raw !== "string" || raw.length > 8192)) throw new ApiError(400,"Invalid refresh payload");
+  const tokens = raw && await rotateSession(raw);
+  if (!tokens) {
+    const error = new ApiError(401,"Invalid or expired refresh token");
+    const denied = NextResponse.json(createErrorResponse(error).response,{status:401});
+    if (req.cookies.has(REFRESH_COOKIE_NAME)) clearAuthCookies(denied);
+    return denied;
   }
-
-  if (!incomingToken) {
-    throw new ApiError(401, "Unauthorized request: Refresh token is missing");
-  }
-
-  let decoded;
-  try {
-    decoded = await verifyRefreshToken(incomingToken);
-  } catch {
-    throw new ApiError(401, "Invalid or expired refresh token");
-  }
-
-  const user = await User.findById(decoded.userId).select(
-    "+refreshToken +previousRefreshToken +previousRefreshTokenExpiry"
-  );
-  if (!user) {
-    throw new ApiError(401, "User not found");
-  }
-
-  const isCurrentToken = Boolean(user.refreshToken && incomingToken === user.refreshToken);
-  const isGraceToken =
-    incomingToken === user.previousRefreshToken &&
-    user.previousRefreshTokenExpiry &&
-    user.previousRefreshTokenExpiry > new Date();
-
-  if (!isCurrentToken && (!isGraceToken || !user.refreshToken)) {
-    throw new ApiError(401, "Refresh token is expired or has already been used");
-  }
-
-  let accessToken: string;
-  let newRefreshToken: string;
-
-  if (isGraceToken && user.refreshToken) {
-    // In-flight parallel request within grace window: reuse active session
-    accessToken = await user.generateAccessToken();
-    newRefreshToken = user.refreshToken;
-  } else {
-    // Normal rotation: record previous token in 30s grace window
-    accessToken = await user.generateAccessToken();
-    newRefreshToken = await user.generateRefreshToken();
-
-    user.previousRefreshToken = user.refreshToken;
-    user.previousRefreshTokenExpiry = new Date(Date.now() + 30 * 1000);
-    user.refreshToken = newRefreshToken;
-    await user.save();
-  }
-
-  const response = NextResponse.json(
-    new ApiResponse(200, "Access token refreshed", {
-      accessToken,
-      refreshToken: newRefreshToken,
-    }),
-    { status: 200 }
-  );
-
-  setAuthCookies(response, accessToken, newRefreshToken);
+  const response=NextResponse.json(new ApiResponse(200,"Access token refreshed",tokens));
+  setAuthCookies(response,tokens.accessToken,tokens.refreshToken);
   return response;
 });
 
@@ -95,7 +38,7 @@ export async function GET(req: NextRequest, context: unknown) {
   const signedOut = () => NextResponse.redirect(signedOutTarget, {
     headers: {
       "Cache-Control": "private, no-store",
-      "x-request-id": req.headers.get("x-request-id") || crypto.randomUUID(),
+      "x-request-id": crypto.randomUUID(),
     },
   });
   const incomingToken = req.cookies.get(REFRESH_COOKIE_NAME)?.value;
@@ -103,29 +46,11 @@ export async function GET(req: NextRequest, context: unknown) {
     return signedOut();
   }
 
-  let decoded;
-  try {
-    decoded = await verifyRefreshToken(incomingToken);
-  } catch {
-    return signedOut();
-  }
-
   return withHandler(async () => {
-    const user = await User.findById(decoded.userId).select("+refreshToken");
-    if (!user || incomingToken !== user.refreshToken) {
-      return signedOut();
-    }
-
-    const accessToken = await user.generateAccessToken();
-    const newRefreshToken = await user.generateRefreshToken();
-
-    user.refreshToken = newRefreshToken;
-    await user.save();
-
-    const response = NextResponse.redirect(safeRedirectUrl, {
-      headers: { "Cache-Control": "private, no-store" },
-    });
-    setAuthCookies(response, accessToken, newRefreshToken);
+    const tokens=await rotateSession(incomingToken);
+    if (!tokens) return signedOut();
+    const response=NextResponse.redirect(safeRedirectUrl);
+    setAuthCookies(response,tokens.accessToken,tokens.refreshToken);
     return response;
-  })(req, context);
+  })(req,context);
 }

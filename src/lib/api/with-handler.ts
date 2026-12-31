@@ -1,3 +1,4 @@
+import { env } from "../env";
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { connectDB } from "../db";
@@ -18,11 +19,22 @@ interface MongoError extends Error {
 export function withHandler<T = unknown>(handler: RouteHandler<T>): RouteHandler<T> {
   return async (req: NextRequest, context: T): Promise<Response | NextResponse> => {
     const startTime = Date.now();
-    const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
+    const requestId = crypto.randomUUID();
     const method = req.method;
-    const path = req.nextUrl.pathname;
+    const path = req.nextUrl.pathname.replace(/^(\/api\/auth\/(?:reset-password|verify-email))\/.+$/, "$1/[token]");
 
     try {
+      const refreshRead = method === "GET" && /^\/api\/auth\/(refresh|me)\/?$/.test(path)
+        && req.headers.get("sec-fetch-mode") !== "navigate";
+      if (refreshRead || !["GET","HEAD","OPTIONS"].includes(method)) {
+        const origin = req.headers.get("origin");
+        const site = req.headers.get("sec-fetch-site");
+        if ((origin !== null && origin !== new URL(env.APP_URL).origin) ||
+            site === "cross-site" || (!origin && site === "same-site")) {
+          throw new ApiError(403,"Request origin rejected");
+        }
+      }
+
       // Connect to MongoDB
       await connectDB();
 
@@ -39,6 +51,7 @@ export function withHandler<T = unknown>(handler: RouteHandler<T>): RouteHandler
       });
 
       response.headers.set("x-request-id", requestId);
+      if (path.startsWith("/api/auth/")) response.headers.set("Cache-Control", "private, no-store");
       return response;
     } catch (err: unknown) {
       const durationMs = Date.now() - startTime;
@@ -69,19 +82,20 @@ export function withHandler<T = unknown>(handler: RouteHandler<T>): RouteHandler
         path,
         status: statusCode,
         durationMs,
-        errors: errorBody.errors,
+        errorCount: errorBody.errors.length,
       };
 
       if (statusCode >= 500) {
-        logger.error(`${method} ${path} server error: ${errorBody.message}`, logPayload);
+        logger.error(`${method} ${path} server error`, logPayload);
       } else {
-        logger.warn(`${method} ${path} client error: ${errorBody.message}`, logPayload);
+        logger.warn(`${method} ${path} client error`, logPayload);
       }
 
       return NextResponse.json(errorBody, {
         status: statusCode,
         headers: {
           "x-request-id": requestId,
+          "Cache-Control": "private, no-store",
         },
       });
     }

@@ -77,6 +77,11 @@ export function createErrorResponse(
 
   const isDev = process.env.NODE_ENV !== "production";
 
+  if (!isDev && !(error instanceof ApiError) && statusCode >= 500) {
+    message = "Something went wrong";
+    errors = [];
+  }
+
   const response: ErrorResponseEnvelope = {
     statusCode,
     message,

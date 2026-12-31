@@ -1,10 +1,11 @@
+import { oauthUser } from "@/lib/auth/oauth";
+import { startSession } from "@/lib/auth/sessions";
 import { connectDB } from "@/lib/db";
 import { OAuth2Client } from "google-auth-library";
 import { NextRequest, NextResponse } from "next/server";
 import { setAuthCookies } from "@/lib/auth/cookies";
 import { env } from "@/lib/env";
 import { Profile } from "@/models/profile";
-import { User } from "@/models/user";
 import { logger } from "@/lib/logger";
 
 export async function GET(req: NextRequest) {
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (error || !code) {
-    const errorMsg = error || "Google sign-in was cancelled";
+    const errorMsg = "Google sign-in was cancelled";
     const res = NextResponse.redirect(
       new URL(`/login?error=${encodeURIComponent(errorMsg)}`, env.APP_URL)
     );
@@ -33,9 +34,9 @@ export async function GET(req: NextRequest) {
   }
 
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
-    return NextResponse.redirect(
-      new URL("/login?error=Google+OAuth+credentials+not+configured", env.APP_URL)
-    );
+    const response = NextResponse.redirect(new URL("/login?error=Google+OAuth+credentials+not+configured", env.APP_URL));
+    response.cookies.delete("google_oauth_state");
+    return response;
   }
 
   const redirectUri = `${env.APP_URL}/api/auth/google/callback`;
@@ -47,11 +48,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const { tokens } = await client.getToken(code);
-    if (!tokens.id_token) {
-      return NextResponse.redirect(
-        new URL("/login?error=Failed+to+obtain+Google+ID+token", env.APP_URL)
-      );
-    }
+    if (!tokens.id_token) throw new Error("Missing Google identity");
 
     const ticket = await client.verifyIdToken({
       idToken: tokens.id_token,
@@ -59,50 +56,15 @@ export async function GET(req: NextRequest) {
     });
 
     const payload = ticket.getPayload();
-    if (!payload || !payload.email) {
-      return NextResponse.redirect(
-        new URL("/login?error=Email+not+found+in+Google+account", env.APP_URL)
-      );
-    }
-
-    if (!payload.email_verified) {
-      return NextResponse.redirect(
-        new URL("/login?error=Google+email+is+not+verified", env.APP_URL)
-      );
-    }
-
-    const { email, name, sub: googleId } = payload;
-
+    if (!payload?.email || !payload.sub || !payload.email_verified) throw new Error("Google identity unavailable");
     await connectDB();
-    let user = await User.findOne({ email });
-    let isNewUser = false;
+    const user = await oauthUser({ email: payload.email, fullName: payload.name || "Google User", googleId: payload.sub });
 
-    if (!user) {
-      user = await User.create({
-        fullName: name || "Google User",
-        email,
-        authProvider: "google",
-        isVerified: true,
-        googleId,
-      });
-      isNewUser = true;
-    } else {
-      if (!user.googleId) {
-        user.googleId = googleId;
-        user.isVerified = true;
-        await user.save();
-      }
-    }
-
-    const accessToken = await user.generateAccessToken();
-    const refreshToken = await user.generateRefreshToken();
-
-    user.refreshToken = refreshToken;
-    await user.save();
+    const { accessToken, refreshToken } = await startSession(user);
 
     // Check if onboarding completed
     const profile = await Profile.findOne({ user: user._id });
-    const targetPath = isNewUser || !profile ? "/onboarding" : "/dashboard";
+    const targetPath = !profile?.isProfileComplete ? "/onboarding" : "/dashboard";
 
     const response = NextResponse.redirect(new URL(targetPath, env.APP_URL));
     response.cookies.delete("google_oauth_state");
@@ -114,7 +76,7 @@ export async function GET(req: NextRequest) {
       provider: "google",
       errorName: err instanceof Error ? err.name : "UnknownError",
     });
-    const msg = err instanceof Error ? err.message : "Authentication failed";
+    const msg = "Authentication failed";
     const res = NextResponse.redirect(
       new URL(`/login?error=${encodeURIComponent(msg)}`, env.APP_URL)
     );

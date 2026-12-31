@@ -11,11 +11,12 @@ All runtime environment variables are validated at server startup by `src/lib/en
 | Variable | Required in Production | Default (Dev / Test) | Consumer(s) | Description |
 |---|:---:|---|---|---|
 | `NODE_ENV` | **Yes** | `development` | Core runtime, next.js, providers | Controls optimization, cookie security (`secure: true`), and failsafe AI provider guards. Allowed values: `development`, `test`, `production`. |
-| `APP_URL` | **Yes** | `http://localhost:3000` | Redirects, cookies, emails | Base canonical URL for OAuth callbacks, email links, and redirect validation. |
+| `APP_URL` | **Yes** | `http://localhost:3000` | Redirects, cookies, emails | Exact public origin for CSRF checks, OAuth callbacks, email links and redirect validation. |
+| `TRUSTED_PROXY_HOPS` | No | `0` | Rate limiting | Count verified proxy hops from the right of X-Forwarded-For. Enable only behind isolated, trusted ingress. Otherwise clients share a fallback bucket. See [session operations](engineering/authentication.md). |
 | `MONGODB_URI` | **Yes** | `mongodb://127.0.0.1:27017/fit-pro` | `src/lib/db.ts`, Mongoose models | MongoDB connection string for the application database. |
 | `MONGODB_URI_TEST` | **No** (Req in Tests) | — | `tests/helpers/db-guard.ts` | Dedicated test database URI. Refuses to run tests if missing or if the database name does not contain `test`. |
 | `REDIS_URL` | **Yes** | `redis://127.0.0.1:6379` | `src/lib/redis/client.ts`, `src/lib/queues/connection.ts` | Redis-compatible service for caching, rate limiting, and BullMQ. Cache reads can fall back to MongoDB; rate-limit behavior depends on the route. Sensitive auth and email-send limits fail closed with a temporary service error if Redis is unavailable. |
-| `ACCESS_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing stateless HS256 access JWTs. |
+| `ACCESS_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing HS256 access JWTs checked against account and session state. |
 | `ACCESS_TOKEN_EXPIRATION` | No | `15m` | `src/lib/auth/jwt.ts` | Lifetime for access tokens (e.g. `15m`, `1h`). |
 | `REFRESH_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing HS256 refresh JWTs. |
 | `REFRESH_TOKEN_EXPIRATION` | No | `7d` | `src/lib/auth/jwt.ts` | Lifetime for refresh tokens (e.g. `7d`, `30d`). |

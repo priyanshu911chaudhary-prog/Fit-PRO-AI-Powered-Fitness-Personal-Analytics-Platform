@@ -5,13 +5,14 @@
 - [x] Verify public main and preserve existing work. Baseline application commit `40110cba7f98080fb5024ea6f4f5275996cdf566` on `enhancement/production-engineering`.
 - [x] Inspect routes and persistence, document risks and run clean validation.
 - [x] Build synthetic workloads, collect local HTTP, database, browser and offline AI evidence.
-- [ ] Review Phase 0 with the owner before beginning Phase 1. No runtime changes have been made.
+- [x] Phase 0 reviewed and Phase 1 authorized.
+- [x] Reproduce refresh races, implement [session controls](authentication.md) and test legacy compatibility.
 
 The baseline commit can be located with `git log -1 --format=%H -- docs/engineering/baseline.md`. The [audit](audit.md) and [results](baseline.md) describe the last validated snapshot. Existing audit advisories remain open. No real-provider or live deployment evidence is available. Disposable services must be recreated for another run.
 
 ## Next action
 
-Write deterministic tests around simultaneous calls to POST refresh, GET refresh and GET me using a single synthetic session. Synchronize the reads, inspect which responses remain usable, and exercise expired-access logout. Preserve existing API response shapes. Capture the current failure before implementing rotation.
+Review Phase 1 evidence and confirm proxy topology and OAuth configuration in staging before rollout. Phase 2 remains pending.
 
 ## Ordered milestones
 

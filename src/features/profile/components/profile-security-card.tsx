@@ -1,5 +1,6 @@
 "use client";
 
+import { DeviceSessions } from "./device-sessions";
 import { Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -58,6 +59,7 @@ export function ProfileSecurityCard({
             </div>
           </form>
         )}
+        <DeviceSessions />
       </CardContent>
     </Card>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useAuth } from "@/context/auth-context";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { ConversationSummary, ChatMessage } from "../types";
@@ -33,24 +34,27 @@ export function parseCoachStreamLine(line: string): ProcessStreamEventResult | n
   }
 }
 
-function rememberChat(id: string | null) {
+function rememberChat(key: string, id: string | null) {
   try {
-    if (id) localStorage.setItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY, id);
-    else localStorage.removeItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY);
+    if (!key) return;
+    if (id) localStorage.setItem(key, id);
+    else localStorage.removeItem(key);
   } catch {
     // The current chat still works when browser storage is blocked.
   }
 }
 
-function savedChat() {
+function savedChat(key: string) {
   try {
-    return localStorage.getItem(LOCAL_STORAGE_ACTIVE_CHAT_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
 export function useCoachChat() {
+  const { user } = useAuth();
+  const chatKey = user?._id ? LOCAL_STORAGE_ACTIVE_CHAT_KEY + ":" + user._id : "";
   const searchParams = useSearchParams();
   const intent = searchParams?.get("intent");
   const initialPrompt = (intent && ALLOWED_COACH_INTENT_PROMPTS[intent]) || "";
@@ -91,7 +95,7 @@ export function useCoachChat() {
         const conv = data.data.conversation;
         setActiveConversationId(conv._id);
         setActiveTitle(conv.title || "Consultation");
-        rememberChat(conv._id);
+        rememberChat(chatKey, conv._id);
 
         if (Array.isArray(conv.messages) && conv.messages.length > 0) {
           const mappedMessages: ChatMessage[] = conv.messages.map(
@@ -117,9 +121,10 @@ export function useCoachChat() {
         setIsLoadingMessages(false);
       }
     }
-  }, []);
+  }, [chatKey]);
 
   useEffect(() => {
+    if (!chatKey) return;
     let ignore = false;
     async function initConversations() {
       try {
@@ -131,7 +136,7 @@ export function useCoachChat() {
           const list: ConversationSummary[] = data.data.conversations;
           setConversations(list);
 
-          const storedId = savedChat();
+          const storedId = savedChat(chatKey);
 
           if (storedId && list.some((c) => c._id === storedId)) {
             await loadConversation(storedId);
@@ -156,7 +161,7 @@ export function useCoachChat() {
     return () => {
       ignore = true;
     };
-  }, [loadConversation, historyAttempt]);
+  }, [loadConversation, historyAttempt, chatKey]);
 
   const handleNewChat = () => {
     if (activeRequest.current || isLoadingMessages) return;
@@ -164,7 +169,7 @@ export function useCoachChat() {
     setActiveTitle("New chat");
     setMessages([DEFAULT_WELCOME_MESSAGE]);
     setInput("");
-    rememberChat(null);
+    rememberChat(chatKey, null);
   };
 
   const handleDeleteConversation = async (convId: string, e: React.MouseEvent) => {
@@ -259,7 +264,7 @@ export function useCoachChat() {
       if (headerConvId && headerConvId !== activeConversationId) {
         turnConversationId = headerConvId;
         setActiveConversationId(headerConvId);
-        rememberChat(headerConvId);
+        rememberChat(chatKey, headerConvId);
       }
 
       if (!response.body) {
@@ -323,7 +328,7 @@ export function useCoachChat() {
 
           if (parsed.conversationId) {
             setActiveConversationId(parsed.conversationId);
-            rememberChat(parsed.conversationId);
+            rememberChat(chatKey, parsed.conversationId);
           }
 
           if (parsed.title) {
@@ -373,7 +378,7 @@ export function useCoachChat() {
             );
             if (data.data.conversationId) {
               setActiveConversationId(data.data.conversationId);
-              rememberChat(data.data.conversationId);
+              rememberChat(chatKey, data.data.conversationId);
             }
             if (data.data.title) {
               setActiveTitle(data.data.title);

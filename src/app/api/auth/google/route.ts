@@ -1,3 +1,5 @@
+import { oauthUser } from "@/lib/auth/oauth";
+import { startSession } from "@/lib/auth/sessions";
 
 import crypto from "crypto";
 import { OAuth2Client } from "google-auth-library";
@@ -50,10 +52,13 @@ export async function GET() {
 
 export const POST = withHandler(async (req: NextRequest) => {
   const body = await req.json().catch(() => ({}));
-  let idToken = body.idToken as string | undefined;
+  let idToken = typeof body?.idToken === "string" ? body.idToken : undefined;
 
-  if (!idToken && body.code) {
+  if (!idToken && typeof body?.code === "string") {
     const redirectUri = body.redirectUri || "postmessage";
+    if (redirectUri !== "postmessage" && redirectUri !== env.APP_URL+"/api/auth/google/callback") {
+      throw new ApiError(400,"Invalid redirect URI");
+    }
     const codeClient = new OAuth2Client(
       env.GOOGLE_CLIENT_ID,
       env.GOOGLE_CLIENT_SECRET,
@@ -62,10 +67,8 @@ export const POST = withHandler(async (req: NextRequest) => {
     try {
       const { tokens } = await codeClient.getToken(body.code as string);
       idToken = tokens.id_token ?? undefined;
-    } catch (tokenErr: unknown) {
-      throw new ApiError(400, "Failed to exchange Google authorization code", [
-        tokenErr instanceof Error ? tokenErr.message : "Code exchange failed",
-      ]);
+    } catch {
+      throw new ApiError(400, "Failed to exchange Google authorization code");
     }
   }
 
@@ -84,47 +87,24 @@ export const POST = withHandler(async (req: NextRequest) => {
       idToken,
       audience: env.GOOGLE_CLIENT_ID,
     });
-  } catch (err: unknown) {
-    throw new ApiError(400, "Invalid Google ID token", [
-      err instanceof Error ? err.message : "Token verification failed",
-    ]);
+  } catch {
+    throw new ApiError(400, "Invalid Google ID token");
   }
 
   const payload = ticket.getPayload();
-  if (!payload || !payload.email) {
+  if (!payload?.email || !payload.sub) {
     throw new ApiError(400, "Email not found in Google ID token");
   }
 
-  // Approved Fix 14: Link by email only if email_verified is true
   if (!payload.email_verified) {
     throw new ApiError(400, "Google email is not verified by Google");
   }
 
   const { email, name, sub: googleId } = payload;
 
-  let user = await User.findOne({ email });
+  const user = await oauthUser({email, fullName:name || "Google User", googleId});
 
-  if (!user) {
-    user = await User.create({
-      fullName: name || "Google User",
-      email,
-      authProvider: "google",
-      isVerified: true,
-      googleId,
-    });
-  } else {
-    if (!user.googleId) {
-      user.googleId = googleId;
-      user.isVerified = true;
-      await user.save();
-    }
-  }
-
-  const accessToken = await user.generateAccessToken();
-  const refreshToken = await user.generateRefreshToken();
-
-  user.refreshToken = refreshToken;
-  await user.save();
+  const { accessToken, refreshToken } = await startSession(user);
 
   const loggedInUser = await User.findById(user._id).select(
     "-password -refreshToken -emailVerificationToken -emailVerificationTokenExpiry -forgotPasswordToken -forgotPasswordTokenExpiry"
