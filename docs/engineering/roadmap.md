@@ -14,9 +14,11 @@ The baseline commit can be located with `git log -1 --format=%H -- docs/engineer
 
 - [x] Validate [Phase 3 queue recovery](phase-3.md) and document [operations](queues.md).
 
+- [x] Validate [Phase 4 coach and evaluation](phase-4.md) at `7cdb867` with synthetic data and mocked providers.
+
 ## Next action
 
-Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) alongside Phase 3 write latency and retry evidence. Phase 4 remains pending.
+Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) alongside Phase 3 write latency and retry evidence. Review Phase 4 misses and verify Atlas and Gemini separately with approval for provider usage. Keep vector search disabled pending verification. Phase 5 requires a separate go-ahead.
 
 ## Ordered milestones
 
