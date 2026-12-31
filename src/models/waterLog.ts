@@ -1,6 +1,8 @@
+import { activityEventField, type ActivityEvent } from "./activityEvent";
 import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IWaterLog extends Document {
+  activityEvent?: ActivityEvent;
   user: mongoose.Types.ObjectId;
   amountMl: number;
   date: Date;
@@ -10,6 +12,7 @@ export interface IWaterLog extends Document {
 
 const waterLogSchema = new Schema<IWaterLog>(
   {
+    activityEvent: activityEventField,
     user: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -32,6 +35,7 @@ const waterLogSchema = new Schema<IWaterLog>(
   }
 );
 
+waterLogSchema.index({ "activityEvent.due": 1 }, { sparse: true });
 waterLogSchema.index({ user: 1, date: -1 });
 
 export const WaterLog: Model<IWaterLog> =

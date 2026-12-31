@@ -67,19 +67,6 @@ export async function leaderboardProcessor(
       case LEADERBOARD_JOBS.PROCESS_OUTBOX: {
         const { limit } = (job.data as ProcessLeaderboardOutboxJobPayload) || {};
 
-        // Reset stalled "processing" records older than 10 minutes
-        const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
-        await LeaderboardOutbox.updateMany(
-          {
-            status: "processing",
-            updatedAt: { $lt: tenMinutesAgo },
-            attempts: { $lt: 5 },
-          },
-          {
-            $set: { status: "pending" },
-          }
-        ).catch(() => {});
-
         const processed = await processLeaderboardOutbox(limit || 50);
 
         // Check for exhausted jobs

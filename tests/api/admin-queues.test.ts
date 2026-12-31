@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import mongoose from "mongoose";
 import { User } from "@/models/user";
-import { GET as getQueuesHandler } from "@/app/api/admin/queues/route";
+import { WaterLog } from "@/models/waterLog";
+import { LeaderboardOutbox } from "@/models/leaderboardOutbox";
+import { POST as replay, GET as getQueuesHandler } from "@/app/api/admin/queues/route";
 import { NextRequest } from "next/server";
 import { signAccessToken } from "@/lib/auth/jwt";
 import { connectDB } from "@/lib/db";
@@ -48,6 +50,49 @@ describe("Protected Operational Endpoint: GET /api/admin/queues", () => {
     });
 
     adminUser = { _id: u2._id, email: u2.email, token: u2Token };
+  });
+
+  it("allows a current admin to rearm only a failed record once", async () => {
+    const job = await LeaderboardOutbox.create({
+      user: ordinaryUser._id, weekStart: "2026-02-02", attempts: 5, status: "failed",
+    });
+    const invoke = (token: string) => replay(new NextRequest("http://localhost:3000/api/admin/queues", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "leaderboard", id: String(job._id) }),
+    }), {});
+    try {
+      expect((await invoke(ordinaryUser.token)).status).toBe(403);
+      expect((await invoke(adminUser.token)).status).toBe(202);
+      expect((await invoke(adminUser.token)).status).toBe(409);
+      expect(await LeaderboardOutbox.findById(job._id).lean()).toMatchObject({ attempts: 0, status: "pending" });
+    } finally {
+      await LeaderboardOutbox.deleteOne({ _id: job._id });
+    }
+  });
+
+  it("exposes exhausted activity claims and rearms one without changing its owner", async () => {
+    const job = await WaterLog.collection.insertOne({
+      user: ordinaryUser._id, amountMl: 500, date: new Date(),
+      activityEvent: { failed: true, attempts: 5, due: new Date(0), date: "2026-02-02", scorePending: true },
+    });
+    const endpoint = "http://localhost:3000/api/admin/queues";
+    const headers = { Authorization: "Bearer " + adminUser.token, "Content-Type": "application/json" };
+    try {
+      const status = await getQueuesHandler(new NextRequest(endpoint, { headers }), {});
+      expect((await status.json()).data.outboxes.activity).toContainEqual(
+        expect.objectContaining({ kind: "water", failed: 1 }),
+      );
+      const response = await replay(new NextRequest(endpoint, {
+        method: "POST", headers, body: JSON.stringify({ kind: "water", id: String(job.insertedId) }),
+      }), {});
+      expect(response.status).toBe(202);
+      const row = await WaterLog.collection.findOne({ _id: job.insertedId, user: ordinaryUser._id });
+      expect(row?.activityEvent.attempts).toBe(0);
+      expect(row?.activityEvent.failed).toBeUndefined();
+    } finally {
+      await WaterLog.collection.deleteOne({ _id: job.insertedId });
+    }
   });
 
   afterAll(async () => {

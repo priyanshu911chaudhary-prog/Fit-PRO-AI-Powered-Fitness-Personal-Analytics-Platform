@@ -16,6 +16,7 @@ All runtime environment variables are validated at server startup by `src/lib/en
 | `MONGODB_URI` | **Yes** | `mongodb://127.0.0.1:27017/fit-pro` | `src/lib/db.ts`, Mongoose models | MongoDB connection string for the application database. |
 | `MONGODB_URI_TEST` | **No** (Req in Tests) | — | `tests/helpers/db-guard.ts` | Dedicated test database URI. Refuses to run tests if missing or if the database name does not contain `test`. |
 | `REDIS_URL` | **Yes** | `redis://127.0.0.1:6379` | `src/lib/redis/client.ts`, `src/lib/queues/connection.ts` | Redis-compatible service for caching, rate limiting, and BullMQ. Cache reads can fall back to MongoDB; rate-limit behavior depends on the route. Sensitive auth and email-send limits fail closed with a temporary service error if Redis is unavailable. |
+| `DASHBOARD_CACHE_TTL_SECONDS` | No | `30` | `src/app/api/dashboard/stats/route.ts` | Whole seconds from 1 to 300. Other values use 30. Dashboard cache entries also vary by local date, user, version and timezone. See [queue operations](engineering/queues.md). |
 | `ACCESS_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing HS256 access JWTs checked against account and session state. |
 | `ACCESS_TOKEN_EXPIRATION` | No | `15m` | `src/lib/auth/jwt.ts` | Lifetime for access tokens (e.g. `15m`, `1h`). |
 | `REFRESH_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing HS256 refresh JWTs. |

@@ -40,10 +40,10 @@ export async function bumpNamespaceVersion(namespace: string): Promise<number> {
     const connected = await ensureRedisConnected(redis);
     if (!connected) return 1;
 
-    let newVersion = await redis.incr(`cache:v:${namespace}`);
-    if (newVersion === 1) {
-      newVersion = await redis.incr(`cache:v:${namespace}`);
-    }
+    const newVersion = Number(await redis.eval(
+      "redis.call('SETNX', KEYS[1], '1'); return redis.call('INCR', KEYS[1])",
+      1, `cache:v:${namespace}`,
+    ));
 
     logger.info("Cache namespace invalidated", {
       namespace,
@@ -160,7 +160,8 @@ export async function getCachedOrFetch<T>(
   // Initiate single in-flight execution
   const loaderPromise = (async () => {
     try {
-      const freshData = await loader();
+      // Install the in-flight promise before even a synchronous throw.
+      const freshData = await Promise.resolve().then(loader);
       // Write asynchronously or await safely without breaking if Redis write fails
       await setCached(key, freshData, ttlSeconds);
       return freshData;
@@ -190,8 +191,8 @@ export async function getCatalogVersion(type: "exercises" | "foods"): Promise<nu
  * User Dashboard Invalidation & Versioning
  * Invalidation bumps the version for dashboard:${userId}, instantly isolating any timezone cache entries.
  */
-export async function invalidateDashboardCache(userId: string): Promise<void> {
-  await bumpNamespaceVersion(`dashboard:${userId}`);
+export async function invalidateDashboardCache(userId: string): Promise<boolean> {
+  return (await bumpNamespaceVersion(`dashboard:${userId}`)) > 1;
 }
 
 export async function getDashboardVersion(userId: string): Promise<number> {

@@ -1,3 +1,4 @@
+import { processActivity, recoverActivities } from "./activity";
 import { Job } from "bullmq";
 import {
   NOTIFICATION_JOBS,
@@ -33,9 +34,9 @@ export async function notificationProcessor(job: Job): Promise<unknown> {
     switch (job.name) {
       case NOTIFICATION_JOBS.EVALUATE_ACTIVITY_EVENT: {
         const data = job.data as EvaluateActivityEventJobPayload;
-        const result = await NotificationService.handleActivityEvent(data);
+        const result = data.durable ? await processActivity(data) : await NotificationService.handleActivityEvent(data);
         return {
-          evaluated: true,
+          evaluated: result !== undefined,
           createdNotificationId: result?._id?.toString() || null,
         };
       }
@@ -150,8 +151,9 @@ export async function notificationProcessor(job: Job): Promise<unknown> {
 
       case NOTIFICATION_JOBS.RECONCILE_OUTBOX: {
         const data = (job.data || {}) as ReconcileNotificationOutboxJobPayload;
+        const activities = await recoverActivities(data.limit);
         const recoveredCount = await NotificationService.recoverPendingOutbox(data.limit || 25);
-        return { recoveredCount };
+        return { recoveredCount, activities };
       }
 
       default:

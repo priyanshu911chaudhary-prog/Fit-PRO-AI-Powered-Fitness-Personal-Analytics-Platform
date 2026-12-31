@@ -1,3 +1,4 @@
+import { activityEventField, type ActivityEvent } from "./activityEvent";
 import mongoose, { Document, Model, Schema } from "mongoose";
 import { formatInTimezone } from "@/lib/timezone";
 
@@ -14,6 +15,7 @@ export interface IMealLogItem {
 }
 
 export interface IMealLog extends Document {
+  activityEvent?: ActivityEvent;
   user: mongoose.Types.ObjectId;
   title: string;
   mealType: "breakfast" | "lunch" | "dinner" | "snack";
@@ -30,6 +32,7 @@ export interface IMealLog extends Document {
 
 const mealLogSchema = new Schema<IMealLog>(
   {
+    activityEvent: activityEventField,
     user: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -130,6 +133,7 @@ const mealLogSchema = new Schema<IMealLog>(
   }
 );
 
+mealLogSchema.index({ "activityEvent.due": 1 }, { sparse: true });
 mealLogSchema.index({ user: 1, consumedDate: 1 });
 mealLogSchema.index({ user: 1, createdAt: -1 });
 

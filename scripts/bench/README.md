@@ -79,6 +79,33 @@ After the ordinary HTTP workload, four previously untouched UTC users with 25 wo
 
 Only this optional experiment briefly enables Mongo profiling on the disposable loopback database for one untimed request per trial. It replays the captured find commands with executionStats, including auth and target reads. Sum examined counts per request. Summed server milliseconds are coarse plan measurements, not wall time for parallel reads. No profiler runs during timed batches. The history probe checks identical IDs at offset 4,000 and compares read-only plans outside the HTTP trials. The day plan isolates the indexed date predicate and excludes legacy fallbacks.
 
+## Phase 3 queue and index experiments
+
+Run on the same UTC day, with no other workers or providers. Use the setup above for isolated secrets, mock email and the disposable test MongoDB. Run each application checkout with its matching Docker image and local processor source. For the baseline, copy only queues.mjs into scripts/bench from the candidate. Keep the checkout clean or stage the exact src. Record the source tree and compare with the application commit. Preserve each run's reports separately.
+
+```powershell
+$env:BENCH_IMAGE='fitpro:p3'
+$env:MONGODB_URI='mongodb://127.0.0.1:37110/fitpro-bench-test'
+$env:REDIS_URL='redis://127.0.0.1:16390'
+$env:EMAIL_PROVIDER='mock'
+$env:LOG_LEVEL='silent'
+foreach ($i in 1..3) {
+  pwsh -NoProfile -File scripts/bench/run.ps1 -Image $env:BENCH_IMAGE
+  if ($LASTEXITCODE) { throw 'Inspect API run' }
+  node --import tsx scripts/bench/queues.mjs
+  if ($LASTEXITCODE) { throw 'Inspect worker run' }
+  $folder = New-Item -ItemType Directory "coverage/trial-$i"
+  Copy-Item coverage/api.json,coverage/queues.json $folder
+  docker compose -p fitpro-benchmark -f scripts/bench/compose.yml down -v
+  if ($LASTEXITCODE) { throw 'Inspect test stack' }
+}
+node scripts/bench/activity-index.mjs
+```
+
+The HTTP script primes catalogs and generates the entire backlog before consumers start. Then local BullMQ workers at concurrency three per queue run the actual processors. No schedulers or email workers run. Five evaluations fail once before processing. Measure elapsed drain time through the last completion, first-attempt age at processor entry, and successful processor time. Queue ages include time spent building the backlog. Check final depths, persisted counts and duplicate notification keys. This fixed-workload drain does not measure continuous production capacity.
+
+The separate index experiment uses only loopback MongoDB on port 37109 and creates and drops uniquely named probe collections in fit-index-test. One warm-up pair precedes six alternating pairs. Each inserts 1,000 marked documents alongside 10,000 unmarked documents, clears the markers and then measures the sweep plan with one due record. It isolates the sparse index cost on synthetic water-shaped documents.
+
 ## Workload contract
 
 - The container bootstraps real catalog definitions. The generator creates 1,000 synthetic accounts and profiles, 1,000 conversations, 1,000 ranking entries and settings, then 25 workouts, meals, hydration and BMI records per account. It cycles deterministic values using account and row indices and offsets of j² days plus 0–23 hours from UTC noon. History spans 576 days plus offsets. The date anchor is recorded. Generated IDs for users and activities are fixed. Credentials, ancillary IDs, catalog IDs and some timestamps vary. Ranking scores are fixtures independent of journal totals.

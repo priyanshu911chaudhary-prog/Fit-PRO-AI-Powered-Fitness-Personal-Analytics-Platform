@@ -19,6 +19,8 @@ describe("Worker Lifecycle and Graceful Shutdown", () => {
     expect(typeof running.shutdown).toBe("function");
 
     // Test graceful shutdown
-    await expect(running.shutdown()).resolves.toBeUndefined();
+    const closing = running.shutdown();
+    expect(running.shutdown()).toBe(closing);
+    await expect(closing).resolves.toBeUndefined();
   }, 15000);
 });

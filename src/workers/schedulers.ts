@@ -1,3 +1,4 @@
+import { recoverActivities } from "./processors/activity";
 import {
   EMAIL_JOBS,
   LEADERBOARD_JOBS,
@@ -143,6 +144,11 @@ export async function recoverMissedSchedules(): Promise<{
 }> {
   logger.info("Evaluating missed schedules and pending recovery work...");
 
+  try {
+    await recoverActivities();
+  } catch {
+    logger.error("Startup activity sweep deferred to scheduled recovery");
+  }
   let finalizedPreviousWeek = false;
 
   try {

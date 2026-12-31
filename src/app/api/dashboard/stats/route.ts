@@ -16,7 +16,9 @@ import { getWorkoutStreak } from "@/lib/workout-streak";
 import { WorkoutLog } from "@/models/workoutLog";
 import { UserGenderEnum } from "@/constants";
 
-const DASHBOARD_CACHE_TTL = 30; // 30 seconds
+const configuredTTL = Number(process.env.DASHBOARD_CACHE_TTL_SECONDS);
+const DASHBOARD_CACHE_TTL = Number.isInteger(configuredTTL) && configuredTTL >= 1 && configuredTTL <= 300
+  ? configuredTTL : 30;
 
 async function computeDashboardStats(userId: string, timeZone: string) {
   const todayStr = formatInTimezone(new Date(), timeZone);
@@ -126,7 +128,7 @@ export const GET = withHandler(
     const timeZone = getUserTimezone(req);
 
     const version = await getDashboardVersion(userId);
-    const cacheKey = `dashboard:${userId}:v${version}:${timeZone}`;
+    const cacheKey = `dashboard:${userId}:v${version}:${timeZone}:${formatInTimezone(new Date(), timeZone)}`;
 
     const { data: dashboardData } = await getCachedOrFetch(
       cacheKey,

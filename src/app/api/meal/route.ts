@@ -18,9 +18,7 @@ import {
   logMealSchema,
   mealHistoryQuerySchema,
 } from "@/validators/meal.validator";
-import { invalidateDashboardCache } from "@/lib/cache/redis-cache";
-import { recalculateUserWeeklyScore } from "@/lib/leaderboard/recomputation";
-import { enqueueLeaderboardRecalculation } from "@/lib/queues/jobs";
+import { pendingActivity, publishActivity } from "@/lib/queues/activity";
 
 export const POST = withHandler(
   withAuth(async (req: NextRequest, _ctx: unknown, sessionUser: TokenPayload) => {
@@ -93,7 +91,9 @@ export const POST = withHandler(
 
     const consumedDate = normalizeDateOnly(body.consumedDate);
 
+    const event = pendingActivity(consumedDate);
     const newLog = await MealLog.create({
+      activityEvent: event,
       user: userId,
       title: body.title,
       mealType: body.mealType,
@@ -111,35 +111,7 @@ export const POST = withHandler(
       "name calories protein carbs fat mealType dietaryPreference servingBasis servingUnit pieceWeightG servingWeightG"
     );
 
-    try {
-      await invalidateDashboardCache(userId);
-    } catch {
-      // Safe fallback if Redis is unavailable
-    }
-
-    try {
-      await recalculateUserWeeklyScore(userId);
-    } catch {
-      // Safe fallback: failure is queued into LeaderboardOutbox
-    }
-
-    try {
-      await enqueueLeaderboardRecalculation({ userId });
-    } catch {
-      // Safe fallback: handled via durable outbox
-    }
-
-    try {
-      const { enqueueActivityEvaluation } = await import("@/lib/queues/jobs");
-      await enqueueActivityEvaluation({
-        userId,
-        eventType: "meal",
-        logId: newLog._id.toString(),
-        date: consumedDate,
-      });
-    } catch {
-      // Safe fallback
-    }
+    await publishActivity("meal", userId, newLog._id, event);
 
     return NextResponse.json(
       new ApiResponse(201, "Meal logged successfully!", populatedLog),

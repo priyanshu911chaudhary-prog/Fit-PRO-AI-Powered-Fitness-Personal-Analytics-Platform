@@ -7,12 +7,19 @@ import {
   NOTIFICATION_JOBS,
   DEFAULT_EMAIL_JOB_OPTS,
   DEFAULT_LEADERBOARD_JOB_OPTS,
+  DEFAULT_NOTIFICATION_JOB_OPTS,
 } from "./definitions";
 import { EmailOutbox } from "@/models/emailOutbox";
 import { LeaderboardOutbox } from "@/models/leaderboardOutbox";
 import { encryptPayload } from "@/lib/email/crypto";
 import { getCompetitionWeek } from "@/lib/leaderboard/calendar";
 import { logger } from "@/lib/logger";
+
+// Producers must not keep HTTP requests queued indefinitely during an outage.
+const producer = () => createBullMQConnection({
+  maxRetriesPerRequest: 1, commandTimeout: 3000, connectTimeout: 3000,
+  retryStrategy: times => Math.min(250 * times, 3000),
+});
 
 declare global {
   var __fitpro_email_queue__: Queue | undefined;
@@ -29,7 +36,7 @@ export function getEmailQueue(): Queue {
   }
 
   const queue = new Queue(QUEUE_NAMES.EMAIL, {
-    connection: createBullMQConnection() as unknown as ConnectionOptions,
+    connection: producer() as unknown as ConnectionOptions,
     defaultJobOptions: DEFAULT_EMAIL_JOB_OPTS,
   });
 
@@ -46,7 +53,7 @@ export function getLeaderboardQueue(): Queue {
   }
 
   const queue = new Queue(QUEUE_NAMES.LEADERBOARD, {
-    connection: createBullMQConnection() as unknown as ConnectionOptions,
+    connection: producer() as unknown as ConnectionOptions,
     defaultJobOptions: DEFAULT_LEADERBOARD_JOB_OPTS,
   });
 
@@ -63,22 +70,8 @@ export function getNotificationQueue(): Queue {
   }
 
   const queue = new Queue(QUEUE_NAMES.NOTIFICATIONS, {
-    connection: createBullMQConnection() as unknown as ConnectionOptions,
-    defaultJobOptions: {
-      attempts: 3,
-      backoff: {
-        type: "exponential",
-        delay: 2000,
-      },
-      removeOnComplete: {
-        count: 500,
-        age: 24 * 3600,
-      },
-      removeOnFail: {
-        count: 1000,
-        age: 7 * 24 * 3600,
-      },
-    },
+    connection: producer() as unknown as ConnectionOptions,
+    defaultJobOptions: DEFAULT_NOTIFICATION_JOB_OPTS,
   });
 
   global.__fitpro_notifications_queue__ = queue;
@@ -228,7 +221,7 @@ export async function enqueueLeaderboardRecalculation(params: {
     });
 
     await LeaderboardOutbox.findOneAndUpdate(
-      { user: userId, weekStart },
+      { user: userId, weekStart, status: "pending" },
       {
         $setOnInsert: { attempts: 0 },
         $set: {
@@ -248,6 +241,7 @@ export async function enqueueLeaderboardRecalculation(params: {
  * Deduplicates repeated writes with deterministic job IDs.
  */
 export async function enqueueActivityEvaluation(params: {
+  durable?: boolean;
   userId: string;
   eventType: "water" | "meal" | "workout";
   logId?: string;
@@ -307,19 +301,25 @@ export async function closeQueueConnections(): Promise<void> {
   if (global.__fitpro_email_queue__) {
     const q = global.__fitpro_email_queue__;
     global.__fitpro_email_queue__ = undefined;
-    promises.push(q.close());
+    promises.push(q.client.then(async client => {
+      try { await q.close(); } finally { client.disconnect(); }
+    }));
   }
 
   if (global.__fitpro_leaderboard_queue__) {
     const q = global.__fitpro_leaderboard_queue__;
     global.__fitpro_leaderboard_queue__ = undefined;
-    promises.push(q.close());
+    promises.push(q.client.then(async client => {
+      try { await q.close(); } finally { client.disconnect(); }
+    }));
   }
 
   if (global.__fitpro_notifications_queue__) {
     const q = global.__fitpro_notifications_queue__;
     global.__fitpro_notifications_queue__ = undefined;
-    promises.push(q.close());
+    promises.push(q.client.then(async client => {
+      try { await q.close(); } finally { client.disconnect(); }
+    }));
   }
 
   await Promise.all(promises);

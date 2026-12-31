@@ -127,6 +127,7 @@ export class NotificationService {
       localDate,
       claimType: "achievement",
       maxSlots: MAX_ACHIEVEMENTS_PER_LOCAL_DAY,
+      achievementKey: proposed.dedupeKey,
     });
 
     if (!achievementClaim.claimed) {

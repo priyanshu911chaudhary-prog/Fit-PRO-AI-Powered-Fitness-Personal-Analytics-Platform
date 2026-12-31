@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { Types } from "mongoose";
+import { activityCollections } from "@/lib/queues/activity";
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiResponse } from "@/lib/api/api-response";
 import { ApiError } from "@/lib/api/api-error";
@@ -62,6 +66,18 @@ async function handleAdminQueues(
       NotificationOutbox.countDocuments({ status: "suppressed" }),
     ]);
 
+    const activity = await Promise.all(Object.entries(activityCollections).map(async ([kind, collection]) => {
+      const [open, failed] = await Promise.all([
+        collection.countDocuments({ "activityEvent.due": { $exists: true }, "activityEvent.failed": { $ne: true } }),
+        collection.countDocuments({ "activityEvent.due": { $exists: true }, "activityEvent.failed": true }),
+      ]);
+      const oldest = await collection.findOne(
+        { "activityEvent.due": { $lte: new Date() }, "activityEvent.failed": { $ne: true } },
+        { sort: { "activityEvent.due": 1 }, projection: { "activityEvent.due": 1 } },
+      );
+      return { kind, open, failed, overdueMs: oldest ? Date.now() - Number(oldest.activityEvent.due) : 0 };
+    }));
+
     const status = {
       redis: {
         isReady: isRedisReady(),
@@ -72,6 +88,7 @@ async function handleAdminQueues(
         notifications: notificationCounts,
       },
       outboxes: {
+        activity,
         email: {
           pending: emailPending,
           processing: emailProcessing,
@@ -159,3 +176,31 @@ export const GET = withHandler(async (req: NextRequest, ctx: unknown) => {
     return handleAdminQueues(authReq, sessionUser);
   })(req, ctx);
 });
+
+const replaySchema = z.object({
+  kind: z.enum(["leaderboard", "water", "workout", "meal"]),
+  id: z.string().regex(/^[0-9a-f]{24}$/i),
+}).strict();
+
+// Require the current database role for mutations, even for a signed admin token.
+export const POST = withHandler(withAuth(async (req, _ctx, actor) => {
+  if (!await User.exists({ _id: actor.userId, role: "admin" })) {
+    throw new ApiError(403, "Administrator privileges required");
+  }
+  const parsed = replaySchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) throw new ApiError(400, "Invalid replay request");
+  const { kind, id } = parsed.data;
+  const _id = new Types.ObjectId(id);
+  const result = kind === "leaderboard"
+    ? await LeaderboardOutbox.updateOne({ _id, status: "failed" }, {
+        $set: { status: "pending", attempts: 0 },
+        $unset: { lastError: 1, nextAttemptAt: 1 },
+      })
+    : await activityCollections[kind].updateOne({ _id, "activityEvent.failed": true }, {
+        $set: { "activityEvent.attempts": 0, "activityEvent.due": new Date() },
+        $unset: { "activityEvent.failed": 1, "activityEvent.lease": 1 },
+      });
+  if (!result.modifiedCount) throw new ApiError(409, "No failed record available for replay");
+  logger.info("Administrator requested outbox replay", { kind, id, actor: actor.userId });
+  return NextResponse.json(new ApiResponse(202, "Scheduled for recovery", { kind, id }), { status: 202 });
+}));

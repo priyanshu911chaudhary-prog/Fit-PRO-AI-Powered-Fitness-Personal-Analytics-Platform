@@ -1,3 +1,4 @@
+import { activityEventField, type ActivityEvent } from "./activityEvent";
 import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface IWorkoutLogExercise {
@@ -9,6 +10,7 @@ export interface IWorkoutLogExercise {
 }
 
 export interface IWorkoutLog extends Document {
+  activityEvent?: ActivityEvent;
   user: mongoose.Types.ObjectId;
   title: string;
   totalDuration: number;
@@ -21,6 +23,7 @@ export interface IWorkoutLog extends Document {
 
 const workoutLogSchema = new Schema<IWorkoutLog>(
   {
+    activityEvent: activityEventField,
     user: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -81,6 +84,7 @@ const workoutLogSchema = new Schema<IWorkoutLog>(
   }
 );
 
+workoutLogSchema.index({ "activityEvent.due": 1 }, { sparse: true });
 workoutLogSchema.index({ user: 1, createdAt: -1 });
 workoutLogSchema.index({ user: 1, date: 1 });
 

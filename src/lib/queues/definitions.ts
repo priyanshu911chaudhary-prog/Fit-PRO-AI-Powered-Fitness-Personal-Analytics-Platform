@@ -82,6 +82,7 @@ export interface ReconcileRankingsJobPayload {
 }
 
 export interface EvaluateActivityEventJobPayload {
+  durable?: boolean;
   userId: string;
   eventType: "water" | "meal" | "workout";
   logId?: string;
