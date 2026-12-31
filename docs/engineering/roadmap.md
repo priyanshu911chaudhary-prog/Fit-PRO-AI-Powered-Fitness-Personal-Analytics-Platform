@@ -8,11 +8,11 @@
 - [x] Phase 0 reviewed and Phase 1 authorized.
 - [x] Reproduce refresh races, implement [session controls](authentication.md) and test legacy compatibility.
 
-The baseline commit can be located with `git log -1 --format=%H -- docs/engineering/baseline.md`. The [audit](audit.md) and [results](baseline.md) describe the last validated snapshot. Existing audit advisories remain open. No real-provider or live deployment evidence is available. Disposable services must be recreated for another run.
+The baseline commit can be located with `git log -1 --format=%H -- docs/engineering/baseline.md`. The [audit](audit.md) and [results](baseline.md) describe the last validated snapshot. See [dependency triage](dependencies.md) for updated advisory counts. No real-provider or live deployment evidence is available. Disposable services must be recreated for another run.
 
 ## Next action
 
-Review Phase 1 evidence and confirm proxy topology and OAuth configuration in staging before rollout. Phase 2 remains pending.
+Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Phase 2 remains pending.
 
 ## Ordered milestones
 
