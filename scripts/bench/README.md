@@ -1,0 +1,70 @@
+# Reproduce the local baseline
+
+Run from the repository root in PowerShell 7 with Node 24, Docker Compose v2 or newer, Git and Chrome. Use a clean checkout without private environment files. Use a fresh terminal with no provider credentials. Ports 3100, 37109, 16389, 37110, 16390 and 33109 must be free. The runner binds published services to loopback and uses fixed local URLs. Never substitute a live URL. Keep the original reports before rerunning because coverage files are overwritten.
+
+## Quality and offline coach
+
+The first two containers are disposable test services for suites that remove records. Wait for both pings to succeed. Use the same terminal for the following blocks. If a container name already exists, stop and use a clean environment.
+
+```powershell
+npm ci
+docker run --rm -d --name fitp0-db -p 127.0.0.1:37109:27017 mongo:7
+docker run --rm -d --name fitp0-cache -p 127.0.0.1:16389:6379 redis:7-alpine
+docker exec fitp0-db mongosh --quiet --eval 'db.adminCommand({ping:1})'
+docker exec fitp0-cache redis-cli ping
+$env:MONGODB_URI_TEST='mongodb://127.0.0.1:37109/fitp0-test'
+$env:MONGODB_URI=$env:MONGODB_URI_TEST
+$env:REDIS_URL='redis://127.0.0.1:16389'
+$env:ACCESS_TOKEN_SECRET=[guid]::NewGuid().ToString()
+$env:REFRESH_TOKEN_SECRET=[guid]::NewGuid().ToString()
+$env:APP_URL='http://localhost:3000'
+$env:EMAIL_PROVIDER='mock'
+$env:GEMINI_API_KEY=''
+$env:NEXT_TELEMETRY_DISABLED='1'
+New-Item -Force -ItemType Directory coverage | Out-Null
+npm run lint
+npx tsc --noEmit
+npm run build
+npm test -- --coverage --coverage.include=src/** --coverage.reportsDirectory=scratch/p0/locked --reporter=json --outputFile=coverage/locked.json
+npx vitest run tests/bench
+npx playwright install chromium
+$env:AI_PROVIDER_MOCK='true'
+npm run test:e2e
+npm audit
+npm audit --omit=dev
+```
+
+Check each exit code. Audit returns nonzero for existing findings. The extra coach test uses the actual graph and substitutes both provider operations. A passing harness only means it produced measurements and met its assertions. Count quality from labeled rows. Do not add the benchmark to the product test total.
+
+## Local HTTP and browser experiments
+
+Build from the checkout being measured. Every report records HEAD, so use the same clean revision for the image, driver and browser checks. The historical baseline used the original image and an additive development-only measurement harness before its first commit. Later runs on this branch will record a different hash. Compare versions in the [baseline](../../docs/engineering/baseline.md) because container tags can move.
+
+```powershell
+$image = "fitpro:bench-$(git rev-parse --short HEAD)"
+docker build -t $image .
+npm install --prefix "$env:TEMP/fitp0-lab" --ignore-scripts lighthouse@13.9.1
+$env:BENCH_IMAGE=$image
+foreach ($run in 1..3) {
+  pwsh -NoProfile -File scripts/bench/run.ps1 -Image $image
+  if ($LASTEXITCODE) { throw 'Inspect the disposable stack before retrying' }
+  Copy-Item coverage/api.json "coverage/api$run.json"
+  if ($run -eq 1) {
+    pwsh -NoProfile -File scripts/bench/lab.ps1 -Lighthouse "$env:TEMP/fitp0-lab/node_modules/.bin/lighthouse.cmd"
+    if ($LASTEXITCODE) { throw 'Inspect coverage/lab.json' }
+  }
+  docker compose -p fitpro-benchmark -f scripts/bench/compose.yml down -v
+  if ($LASTEXITCODE) { throw 'Check cleanup before proceeding' }
+}
+node scripts/bench/report.mjs
+docker stop fitp0-db fitp0-cache
+```
+
+The down command removes only the disposable benchmark project and its volumes. On failure inspect that project before running the same cleanup. Build and run on one UTC date away from the Monday IST boundary. The runner generates new ephemeral secrets for each launch. No worker or third-party provider runs. Inspect the generated files under coverage/report before copying to a new dated report directory. Never publish raw logs, traces, per-user payloads or environment files.
+
+## Workload contract
+
+- The container bootstraps real catalog definitions. The generator creates 1,000 synthetic accounts and profiles, 1,000 conversations, 1,000 ranking entries and settings, then 25 workouts, meals, hydration and BMI records per account. It cycles deterministic values using account and row indices and offsets of j² days plus 0–23 hours from UTC noon. History spans 576 days plus offsets. The date anchor is recorded. Generated IDs for users and activities are fixed. Credentials, ancillary IDs, catalog IDs and some timestamps vary. Ranking scores are fixtures independent of journal totals.
+- API requests cycle UTC, Kolkata, New York and Auckland. A one-client login batch performs five real bcrypt logins per round, 15 per fresh stack to respect the IP limit. Other endpoints use synthetic JWTs signed through the application utility. Each client performs two session reads, one cold dashboard request, five warm requests, two history, two catalog, two ranking, one workout POST and one meal POST. Each batch finishes before the next one starts.
+- The CSV's trial field denotes a round within a run. Latency uses nearest-rank percentiles through full response download. RPS is completed requests divided by wall time including client validation. Errors include exceptions, timeouts, non-success responses and invalid payload checks. Compute error rate as summed errors divided by summed requests. The summary uses medians of nine batch statistics per scenario and concurrency level. Never treat them as pooled percentiles.
+- Read cache outcomes from application debug logs for dashboard keys alone. Hits divided by hits plus misses measures this workload. A telemetry mismatch fails the run. Mongo explain and serial query timings are outside timed HTTP batches. No profiler was enabled. Browser resource sizes include scripts requested during each navigation.

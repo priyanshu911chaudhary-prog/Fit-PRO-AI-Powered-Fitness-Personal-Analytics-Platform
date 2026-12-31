@@ -58,6 +58,7 @@ npm run build
 - [Configuration](docs/configuration.md)
 - [AI coach and plans](docs/ai-coach.md)
 - [Test strategy](tests/README.md)
+- [Engineering baseline and reproducible local benchmarks](docs/engineering/baseline.md)
 - [Render free-tier limitations](docs/free-tier.md)
 
 ## Health and safety

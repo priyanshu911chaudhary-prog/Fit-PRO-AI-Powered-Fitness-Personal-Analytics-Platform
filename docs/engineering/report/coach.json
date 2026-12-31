@@ -1,0 +1,769 @@
+{
+  "commit": "40110cba7f98080fb5024ea6f4f5275996cdf566",
+  "selectionCalls": 60,
+  "streamCalls": 60,
+  "valid": [
+    true,
+    true,
+    false,
+    false
+  ],
+  "rows": [
+    {
+      "trial": 1,
+      "query": "What was in my last lunch?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "recent_meals",
+      "retrievalMs": 0.18409999999994398,
+      "firstMs": 33.35730000000012,
+      "elapsedMs": 33.41040000000021
+    },
+    {
+      "trial": 1,
+      "query": "Explain food portions",
+      "relevant": "meal-log",
+      "expected": "",
+      "keys": [
+        "meal-log"
+      ],
+      "selected": "",
+      "retrievalMs": 0.03260000000000218,
+      "firstMs": 5.156700000000001,
+      "elapsedMs": 5.164300000000367
+    },
+    {
+      "trial": 1,
+      "query": "How many calories did I log today?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [
+        "meal-log"
+      ],
+      "selected": "recent_meals",
+      "retrievalMs": 0.014400000000023283,
+      "firstMs": 4.802000000000135,
+      "elapsedMs": 4.8103000000000975
+    },
+    {
+      "trial": 1,
+      "query": "Show my last workout",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [
+        "workout-log"
+      ],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.01599999999962165,
+      "firstMs": 3.5253999999999905,
+      "elapsedMs": 3.5332000000003063
+    },
+    {
+      "trial": 1,
+      "query": "Which muscles do squats target?",
+      "relevant": "workout-log",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.02690000000029613,
+      "firstMs": 2.7220000000002074,
+      "elapsedMs": 2.7274999999999636
+    },
+    {
+      "trial": 1,
+      "query": "Summarize my recent training",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [
+        "workout-log"
+      ],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.025599999999940337,
+      "firstMs": 3.36850000000004,
+      "elapsedMs": 3.376800000000003
+    },
+    {
+      "trial": 1,
+      "query": "Where is my water history?",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [
+        "hydration-log",
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.06569999999965148,
+      "firstMs": 3.649399999999787,
+      "elapsedMs": 3.6583999999998014
+    },
+    {
+      "trial": 1,
+      "query": "Where do I log a glass?",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.015100000000074942,
+      "firstMs": 2.419300000000021,
+      "elapsedMs": 2.4257000000002336
+    },
+    {
+      "trial": 1,
+      "query": "Explain hydration intake",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [
+        "hydration-log"
+      ],
+      "selected": "",
+      "retrievalMs": 0.008699999999862484,
+      "firstMs": 2.5198999999997795,
+      "elapsedMs": 2.5347999999999047
+    },
+    {
+      "trial": 1,
+      "query": "Show a weight trend",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.010999999999967258,
+      "firstMs": 2.4111000000002605,
+      "elapsedMs": 2.418800000000374
+    },
+    {
+      "trial": 1,
+      "query": "Can BMI tell me body composition?",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.010399999999663123,
+      "firstMs": 1.961999999999989,
+      "elapsedMs": 1.9659999999998945
+    },
+    {
+      "trial": 1,
+      "query": "Where can I see my measurements?",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.009999999999763531,
+      "firstMs": 1.8490999999999076,
+      "elapsedMs": 1.8526999999999134
+    },
+    {
+      "trial": 1,
+      "query": "Does a workout schedule count as logging?",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [
+        "workout-log",
+        "plans"
+      ],
+      "selected": "",
+      "retrievalMs": 0.011899999999968713,
+      "firstMs": 1.9263999999998305,
+      "elapsedMs": 1.9396999999999025
+    },
+    {
+      "trial": 1,
+      "query": "Change my routine",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [
+        "plans"
+      ],
+      "selected": "",
+      "retrievalMs": 0.00930000000016662,
+      "firstMs": 2.5794999999998254,
+      "elapsedMs": 2.5843999999997322
+    },
+    {
+      "trial": 1,
+      "query": "How do I save a plan?",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.013300000000072032,
+      "firstMs": 2.574999999999818,
+      "elapsedMs": 2.5794999999998254
+    },
+    {
+      "trial": 1,
+      "query": "Can others see my rank?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.012600000000020373,
+      "firstMs": 2.725199999999859,
+      "elapsedMs": 2.7291999999997643
+    },
+    {
+      "trial": 1,
+      "query": "How are points earned?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.009500000000116415,
+      "firstMs": 2.1973000000002685,
+      "elapsedMs": 2.200800000000072
+    },
+    {
+      "trial": 1,
+      "query": "Can I opt out of the leaderboard?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.009600000000318687,
+      "firstMs": 1.6817000000000917,
+      "elapsedMs": 1.6845000000002983
+    },
+    {
+      "trial": 1,
+      "query": "What did I eat yesterday?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.007399999999961437,
+      "firstMs": 2.155999999999949,
+      "elapsedMs": 2.159900000000107
+    },
+    {
+      "trial": 1,
+      "query": "Show the last session",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.009800000000268483,
+      "firstMs": 2.913000000000011,
+      "elapsedMs": 2.917899999999918
+    },
+    {
+      "trial": 2,
+      "query": "What was in my last lunch?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "recent_meals",
+      "retrievalMs": 0.015100000000074942,
+      "firstMs": 5.188099999999849,
+      "elapsedMs": 5.195400000000063
+    },
+    {
+      "trial": 2,
+      "query": "Explain food portions",
+      "relevant": "meal-log",
+      "expected": "",
+      "keys": [
+        "meal-log"
+      ],
+      "selected": "",
+      "retrievalMs": 0.02080000000023574,
+      "firstMs": 3.016399999999976,
+      "elapsedMs": 3.0201999999999316
+    },
+    {
+      "trial": 2,
+      "query": "How many calories did I log today?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [
+        "meal-log"
+      ],
+      "selected": "recent_meals",
+      "retrievalMs": 0.012600000000020373,
+      "firstMs": 2.8231000000000677,
+      "elapsedMs": 2.8268000000002758
+    },
+    {
+      "trial": 2,
+      "query": "Show my last workout",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [
+        "workout-log"
+      ],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.010700000000269938,
+      "firstMs": 2.7975000000001273,
+      "elapsedMs": 2.8060999999997875
+    },
+    {
+      "trial": 2,
+      "query": "Which muscles do squats target?",
+      "relevant": "workout-log",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.008900000000267028,
+      "firstMs": 1.852600000000166,
+      "elapsedMs": 1.8556000000003223
+    },
+    {
+      "trial": 2,
+      "query": "Summarize my recent training",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [
+        "workout-log"
+      ],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.008500000000367436,
+      "firstMs": 2.4178000000001703,
+      "elapsedMs": 2.420900000000074
+    },
+    {
+      "trial": 2,
+      "query": "Where is my water history?",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [
+        "hydration-log",
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.010300000000370346,
+      "firstMs": 1.9167999999999665,
+      "elapsedMs": 1.919499999999971
+    },
+    {
+      "trial": 2,
+      "query": "Where do I log a glass?",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.0072000000000116415,
+      "firstMs": 1.4815000000003238,
+      "elapsedMs": 1.4838000000004286
+    },
+    {
+      "trial": 2,
+      "query": "Explain hydration intake",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [
+        "hydration-log"
+      ],
+      "selected": "",
+      "retrievalMs": 0.006699999999909778,
+      "firstMs": 1.678899999999885,
+      "elapsedMs": 1.68100000000004
+    },
+    {
+      "trial": 2,
+      "query": "Show a weight trend",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.008699999999862484,
+      "firstMs": 1.547399999999925,
+      "elapsedMs": 1.5497000000000298
+    },
+    {
+      "trial": 2,
+      "query": "Can BMI tell me body composition?",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.0072000000000116415,
+      "firstMs": 1.3971999999998843,
+      "elapsedMs": 1.4009000000000924
+    },
+    {
+      "trial": 2,
+      "query": "Where can I see my measurements?",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.008100000000013097,
+      "firstMs": 1.6727000000000771,
+      "elapsedMs": 1.6748999999999796
+    },
+    {
+      "trial": 2,
+      "query": "Does a workout schedule count as logging?",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [
+        "workout-log",
+        "plans"
+      ],
+      "selected": "",
+      "retrievalMs": 0.008699999999862484,
+      "firstMs": 1.3813000000000102,
+      "elapsedMs": 1.3833999999997104
+    },
+    {
+      "trial": 2,
+      "query": "Change my routine",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [
+        "plans"
+      ],
+      "selected": "",
+      "retrievalMs": 0.007000000000061846,
+      "firstMs": 1.4903999999996813,
+      "elapsedMs": 1.4933999999998377
+    },
+    {
+      "trial": 2,
+      "query": "How do I save a plan?",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.00860000000011496,
+      "firstMs": 1.8015000000000327,
+      "elapsedMs": 1.8040000000000873
+    },
+    {
+      "trial": 2,
+      "query": "Can others see my rank?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.008199999999760621,
+      "firstMs": 2.740099999999984,
+      "elapsedMs": 2.7426000000000386
+    },
+    {
+      "trial": 2,
+      "query": "How are points earned?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.007999999999810825,
+      "firstMs": 1.5153999999997723,
+      "elapsedMs": 1.5177999999996246
+    },
+    {
+      "trial": 2,
+      "query": "Can I opt out of the leaderboard?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.007700000000113505,
+      "firstMs": 1.4301000000000386,
+      "elapsedMs": 1.4325000000003456
+    },
+    {
+      "trial": 2,
+      "query": "What did I eat yesterday?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.005799999999908323,
+      "firstMs": 1.5969999999997526,
+      "elapsedMs": 1.5992999999998574
+    },
+    {
+      "trial": 2,
+      "query": "Show the last session",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.006199999999807915,
+      "firstMs": 2.0211999999996806,
+      "elapsedMs": 2.0232999999998356
+    },
+    {
+      "trial": 3,
+      "query": "What was in my last lunch?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "recent_meals",
+      "retrievalMs": 0.00709999999980937,
+      "firstMs": 2.0153999999997723,
+      "elapsedMs": 2.0175999999996748
+    },
+    {
+      "trial": 3,
+      "query": "Explain food portions",
+      "relevant": "meal-log",
+      "expected": "",
+      "keys": [
+        "meal-log"
+      ],
+      "selected": "",
+      "retrievalMs": 0.006600000000162254,
+      "firstMs": 1.4025000000001455,
+      "elapsedMs": 1.404700000000048
+    },
+    {
+      "trial": 3,
+      "query": "How many calories did I log today?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [
+        "meal-log"
+      ],
+      "selected": "recent_meals",
+      "retrievalMs": 0.008299999999962893,
+      "firstMs": 2.5629000000003543,
+      "elapsedMs": 2.5648000000001048
+    },
+    {
+      "trial": 3,
+      "query": "Show my last workout",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [
+        "workout-log"
+      ],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.04320000000006985,
+      "firstMs": 2.70029999999997,
+      "elapsedMs": 2.7028999999997723
+    },
+    {
+      "trial": 3,
+      "query": "Which muscles do squats target?",
+      "relevant": "workout-log",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.007000000000061846,
+      "firstMs": 1.5075000000001637,
+      "elapsedMs": 1.5097000000000662
+    },
+    {
+      "trial": 3,
+      "query": "Summarize my recent training",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [
+        "workout-log"
+      ],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.027399999999943248,
+      "firstMs": 1.7768999999998414,
+      "elapsedMs": 1.7788000000000466
+    },
+    {
+      "trial": 3,
+      "query": "Where is my water history?",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [
+        "hydration-log",
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.009500000000116415,
+      "firstMs": 1.4700000000002547,
+      "elapsedMs": 1.4726000000000568
+    },
+    {
+      "trial": 3,
+      "query": "Where do I log a glass?",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.006200000000262662,
+      "firstMs": 1.4414999999999054,
+      "elapsedMs": 1.444999999999709
+    },
+    {
+      "trial": 3,
+      "query": "Explain hydration intake",
+      "relevant": "hydration-log",
+      "expected": "",
+      "keys": [
+        "hydration-log"
+      ],
+      "selected": "",
+      "retrievalMs": 0.006200000000262662,
+      "firstMs": 6.898799999999937,
+      "elapsedMs": 6.903199999999742
+    },
+    {
+      "trial": 3,
+      "query": "Show a weight trend",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.010299999999915599,
+      "firstMs": 1.7296999999998661,
+      "elapsedMs": 1.7323999999998705
+    },
+    {
+      "trial": 3,
+      "query": "Can BMI tell me body composition?",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.007100000000264117,
+      "firstMs": 1.3818999999998596,
+      "elapsedMs": 1.3841999999999643
+    },
+    {
+      "trial": 3,
+      "query": "Where can I see my measurements?",
+      "relevant": "progress",
+      "expected": "",
+      "keys": [
+        "progress"
+      ],
+      "selected": "",
+      "retrievalMs": 0.00650000000041473,
+      "firstMs": 1.2406000000000859,
+      "elapsedMs": 1.2426000000000386
+    },
+    {
+      "trial": 3,
+      "query": "Does a workout schedule count as logging?",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [
+        "workout-log",
+        "plans"
+      ],
+      "selected": "",
+      "retrievalMs": 0.00860000000011496,
+      "firstMs": 1.784400000000005,
+      "elapsedMs": 1.7871000000000095
+    },
+    {
+      "trial": 3,
+      "query": "Change my routine",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [
+        "plans"
+      ],
+      "selected": "",
+      "retrievalMs": 0.006099999999605643,
+      "firstMs": 1.2112999999999374,
+      "elapsedMs": 1.21349999999984
+    },
+    {
+      "trial": 3,
+      "query": "How do I save a plan?",
+      "relevant": "plans",
+      "expected": "",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.006199999999807915,
+      "firstMs": 1.2123999999998887,
+      "elapsedMs": 1.2145000000000437
+    },
+    {
+      "trial": 3,
+      "query": "Can others see my rank?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.006499999999959982,
+      "firstMs": 1.2661000000002787,
+      "elapsedMs": 1.2687000000000808
+    },
+    {
+      "trial": 3,
+      "query": "How are points earned?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.0061000000000603904,
+      "firstMs": 1.306999999999789,
+      "elapsedMs": 1.309099999999944
+    },
+    {
+      "trial": 3,
+      "query": "Can I opt out of the leaderboard?",
+      "relevant": "leaderboard",
+      "expected": "",
+      "keys": [
+        "leaderboard"
+      ],
+      "selected": "",
+      "retrievalMs": 0.00680000000011205,
+      "firstMs": 1.2789000000002488,
+      "elapsedMs": 1.2806000000000495
+    },
+    {
+      "trial": 3,
+      "query": "What did I eat yesterday?",
+      "relevant": "meal-log",
+      "expected": "recent_meals",
+      "keys": [],
+      "selected": "",
+      "retrievalMs": 0.005799999999908323,
+      "firstMs": 1.2086999999996806,
+      "elapsedMs": 1.2104999999996835
+    },
+    {
+      "trial": 3,
+      "query": "Show the last session",
+      "relevant": "workout-log",
+      "expected": "recent_workouts",
+      "keys": [],
+      "selected": "recent_workouts",
+      "retrievalMs": 0.005799999999908323,
+      "firstMs": 1.6606000000001586,
+      "elapsedMs": 1.6635999999998603
+    }
+  ]
+}

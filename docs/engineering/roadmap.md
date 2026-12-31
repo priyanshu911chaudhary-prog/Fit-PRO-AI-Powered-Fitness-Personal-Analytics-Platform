@@ -1,0 +1,32 @@
+# Engineering roadmap and handoff
+
+## Checkpoint
+
+- [x] Verify public main and preserve existing work. Baseline application commit `40110cba7f98080fb5024ea6f4f5275996cdf566` on `enhancement/production-engineering`.
+- [x] Inspect routes and persistence, document risks and run clean validation.
+- [x] Build synthetic workloads, collect local HTTP, database, browser and offline AI evidence.
+- [ ] Review Phase 0 with the owner before beginning Phase 1. No runtime changes have been made.
+
+The baseline commit can be located with `git log -1 --format=%H -- docs/engineering/baseline.md`. The [audit](audit.md) and [results](baseline.md) describe the last validated snapshot. Existing audit advisories remain open. No real-provider or live deployment evidence is available. Disposable services must be recreated for another run.
+
+## Next action
+
+Write deterministic tests around simultaneous calls to POST refresh, GET refresh and GET me using a single synthetic session. Synchronize the reads, inspect which responses remain usable, and exercise expired-access logout. Preserve existing API response shapes. Capture the current failure before implementing rotation.
+
+## Ordered milestones
+
+| Phase | Work in priority order | Evidence required before advancing |
+|---|---|---|
+| 1. Authentication and security | A03 sanitize logs and errors. A01/A02 centralize rotation and revocation, stage hashed per-device storage with legacy read compatibility, then address A04 and dependency triage O02. | Race, expiry, reuse, multiple devices, OAuth, CSRF, malformed input, cross-account, log and outage tests. Demonstrate rollback with legacy fixtures before any migration. |
+| 2. MongoDB and APIs | D02 protect first BMI, D01 profile long histories and streak computation, then check pagination and day boundaries. | Matched explain plans, payloads, document and key counts, write overhead, timezone and known-value comparisons. Avoid summaries until justified. |
+| 3. Redis and BullMQ | Q01/Q02 trace redundant work and missing evaluation delivery. Verify replica-set support before any transaction design. | Crash and restart, duplicate delivery, Redis and database outages, rank convergence, queue delays, retries and duplicate counts. Keep at-least-once semantics explicit. |
+| 4. Applied AI | G01/G02 expand independent evaluation labels, improve lexical retrieval, gate vector verification, scope deterministic tools and bound conversation reads. | Freeze a new held-out split before tuning. Record safety, grounding, retrieval and latency separately by provider. Obtain approval before any paid calls. |
+| 5. Weekly coach | Use weekly review data to show a proposed change, require confirmation and track later progress. | Verify ownership, idempotency, audit trail, cancel, replay and subsequent review across unit, integration and browser flows. |
+| 6. Frontend | Address login contrast and target size. Profile login LCP and authenticated bundles before changing loading behavior. | Repeat mobile lab trials and desktop and narrow viewport journeys. Check accessibility manually. |
+| 7. Operations | O01/O02 add worker visibility, dependency checks, recovery exercises and isolated CI benchmarks as justified. | Service failure drills, restore rehearsal and green gates. Review operational overhead before adding telemetry infrastructure. |
+
+For each milestone review the diff, run applicable gates, compare matched workloads and update the evidence and changelog. Do not merge, deploy or make breaking changes without approval. The final report and four resume bullets depend on measured outcomes from later phases.
+
+## Changelog
+
+Phase 0 added the coverage provider, local benchmarks and findings register. Rollback consists of reverting the baseline tooling commit on the feature branch. No application schema, production data or deployment configuration changed.
