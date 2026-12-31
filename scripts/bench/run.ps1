@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Image)
+param([Parameter(Mandatory)][string]$Image, [switch]$Dashboard)
 $ErrorActionPreference = 'Stop'
 $env:BENCH_IMAGE = $Image
 $env:ACCESS_TOKEN_SECRET = [guid]::NewGuid().ToString()
@@ -23,3 +23,7 @@ $report = Get-Content -Raw coverage/api.json | ConvertFrom-Json -AsHashtable
 $report.cache = @{hits=$hits; misses=$misses}
 $report | ConvertTo-Json -Depth 32 | Set-Content coverage/api.json
 if ($hits+$misses -ne 1530) { throw 'Incomplete dashboard cache telemetry' }
+if ($Dashboard) {
+  node --import tsx scripts/bench/dashboard.mjs
+  if ($LASTEXITCODE) { throw 'Dashboard benchmark failed' }
+}

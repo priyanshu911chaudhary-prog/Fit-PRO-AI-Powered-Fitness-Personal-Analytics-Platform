@@ -62,6 +62,23 @@ docker stop fitp0-db fitp0-cache
 
 The down command removes only the disposable benchmark project and its volumes. On failure inspect that project before running the same cleanup. Build and run on one UTC date away from the Monday IST boundary. The runner generates new ephemeral secrets for each launch. No worker or third-party provider runs. Inspect the generated files under coverage/report before copying to a new dated report directory. Never publish raw logs, traces, per-user payloads or environment files.
 
+## Phase 2 dashboard experiment
+
+Use the same runner checkout for both images. Build a baseline from application commit 8f2c4bf (the Phase 1 image at 2fd8602 has identical src and lockfile), then build the candidate. Stage the tested src or use a clean checkout. Run each image on its own fresh stack on the same UTC day. After setting up the disposable environment above, substitute the image tag in this block.
+
+```powershell
+pwsh -NoProfile -File scripts/bench/run.ps1 -Image fitpro:p2 -Dashboard
+if ($LASTEXITCODE) { throw 'Inspect the benchmark run' }
+node scripts/bench/history.mjs
+if ($LASTEXITCODE) { throw 'Inspect the history comparison' }
+```
+
+Save coverage/api.json, dashboard.json and history.json separately per image before using the Compose teardown above. The dashboard report records build parent HEAD and staged src tree. Check the latter against the resulting commit. The original api.json streak explain remains a diagnostic of the old query. Use dashboard.json for the actual dashboard finds.
+
+After the ordinary HTTP workload, four previously untouched UTC users with 25 workouts each receive 5,000 additional older workouts each for the second scenario. Their two-day streak and response must stay unchanged. Each scenario warms once per user, then runs three five-second closed-loop trials with one client per user. The client bumps the dashboard cache version before each request outside the latency timer. Throughput includes that step, response checks and draining in-flight requests. Unexpected status, shape, calculation or response drift aborts the run. Compare per-user body hashes across images.
+
+Only this optional experiment briefly enables Mongo profiling on the disposable loopback database for one untimed request per trial. It replays the captured find commands with executionStats, including auth and target reads. Sum examined counts per request. Summed server milliseconds are coarse plan measurements, not wall time for parallel reads. No profiler runs during timed batches. The history probe checks identical IDs at offset 4,000 and compares read-only plans outside the HTTP trials. The day plan isolates the indexed date predicate and excludes legacy fallbacks.
+
 ## Workload contract
 
 - The container bootstraps real catalog definitions. The generator creates 1,000 synthetic accounts and profiles, 1,000 conversations, 1,000 ranking entries and settings, then 25 workouts, meals, hydration and BMI records per account. It cycles deterministic values using account and row indices and offsets of j² days plus 0–23 hours from UTC noon. History spans 576 days plus offsets. The date anchor is recorded. Generated IDs for users and activities are fixed. Credentials, ancillary IDs, catalog IDs and some timestamps vary. Ranking scores are fixtures independent of journal totals.

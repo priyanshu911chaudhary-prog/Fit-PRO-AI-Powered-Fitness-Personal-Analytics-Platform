@@ -22,7 +22,7 @@ import { DELETE as deleteMealHandler } from "@/app/api/meal/[id]/route";
 import { POST as createWaterHandler } from "@/app/api/water/route";
 import { DELETE as deleteWaterHandler } from "@/app/api/water/[id]/route";
 import { POST as createProfileHandler, PATCH as patchProfileHandler } from "@/app/api/profile/route";
-import { POST as createBmiHandler } from "@/app/api/bmi/route";
+import { GET as getBmiHandler, POST as createBmiHandler } from "@/app/api/bmi/route";
 
 describe("Dashboard Endpoint & Redis Caching (Integration Tests)", () => {
   let userA: { id: string; email: string; token: string };
@@ -501,6 +501,70 @@ describe("Dashboard Endpoint & Redis Caching (Integration Tests)", () => {
       expect(body.data.profile.goal).toBeDefined();
     } finally {
       vi.spyOn(redis, "get").mockImplementation(originalGet);
+    }
+  });
+  it("initializes one BMI baseline across concurrent dashboard and BMI reads", async () => {
+    await Bmi.deleteMany({ user: userB.id });
+    await invalidateDashboardCache(userB.id);
+    const requests = Array.from({ length: 12 }, (_, i) => {
+      const request = makeDashboardReq(userB.token, i % 3 ? "UTC" : "Asia/Kolkata");
+      if (i % 2) return getDashboardHandler(request, {});
+      return getBmiHandler(new NextRequest("http://localhost:3000/api/bmi", {
+        headers: request.headers,
+      }), {});
+    });
+    const responses = await Promise.all(requests);
+    for (const response of responses) expect(response.status).toBe(200);
+    expect(await Bmi.countDocuments({ user: userB.id })).toBe(1);
+    for (const response of responses) {
+      const { data } = await response.json();
+      expect(data.weightHistory ?? data).toHaveLength(1);
+    }
+  });
+
+  it("counts distinct local days across DST and long histories without crossing gaps or owners", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-10T02:00:00Z")); // March 9 in New York
+    const user = new mongoose.Types.ObjectId(userB.id);
+    try {
+      const token = await signAccessToken({ userId: userB.id, email: userB.email });
+      const read = async () => {
+        await invalidateDashboardCache(userB.id);
+        const response = await getDashboardHandler(makeDashboardReq(token, "America/New_York"), {});
+        return (await response.json()).data;
+      };
+      const date = (n: number) => new Date(Date.UTC(2026, 2, 9 - n)).toISOString().slice(0, 10);
+      await WorkoutLog.deleteMany({ user });
+      await WorkoutLog.collection.insertMany([
+        { user, createdAt: new Date("2026-03-09T03:30Z") },
+        { user, date: "  ", createdAt: new Date("2026-03-08T04:30Z") },
+        { user, date: " " + date(2) + " ", createdAt: new Date() },
+        { user, date: date(-1), createdAt: new Date() },
+        ...Array.from({ length: 190 }, (_, i) => ({ user, date: date(i + 3), createdAt: new Date() })),
+        { user, date: date(194), createdAt: new Date() },
+        { user: new mongoose.Types.ObjectId(userA.id), date: date(193), createdAt: new Date() },
+      ]);
+      const yesterday = await read();
+      expect(yesterday.streak).toBe(192);
+      expect(yesterday.recentWorkouts).toHaveLength(3);
+      await WorkoutLog.collection.insertOne({ user, date: date(0), createdAt: new Date() });
+      expect((await read()).streak).toBe(193);
+      await WorkoutLog.deleteMany({ user, date: date(32) });
+      expect((await read()).streak).toBe(32);
+      await WorkoutLog.deleteMany({ user, date: null });
+      const find = vi.spyOn(WorkoutLog, "find");
+      try {
+        expect((await read()).streak).toBe(1);
+        // The three recent workouts are a separate, limited query.
+        const reads = find.mock.results.map(result => result.value);
+        expect(reads.filter(q => !q.getOptions().limit && !q.getFilter().$or && !q.getFilter().date)).toHaveLength(0);
+      } finally {
+        find.mockRestore();
+      }
+      await WorkoutLog.deleteMany({ user });
+      expect((await read()).streak).toBe(0);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
