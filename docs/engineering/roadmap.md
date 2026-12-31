@@ -10,9 +10,11 @@
 
 The baseline commit can be located with `git log -1 --format=%H -- docs/engineering/baseline.md`. The [audit](audit.md) and [results](baseline.md) describe the last validated snapshot. See [dependency triage](dependencies.md) for updated advisory counts. No real-provider or live deployment evidence is available. Disposable services must be recreated for another run.
 
+- [x] Complete [Phase 2 dashboard and history measurements](phase-2.md) and verify first-read consistency.
+
 ## Next action
 
-Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Phase 2 remains pending.
+Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) before Phase 3.
 
 ## Ordered milestones
 
