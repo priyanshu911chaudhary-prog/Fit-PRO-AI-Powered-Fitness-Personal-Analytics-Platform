@@ -1,3 +1,4 @@
+import { publishHeartbeat } from "@/lib/queues/heartbeat";
 import { closeRedisConnection } from "@/lib/redis/client";
 import { Worker, type ConnectionOptions } from "bullmq";
 import mongoose from "mongoose";
@@ -170,9 +171,20 @@ export async function startWorkers(): Promise<RunningWorkers> {
     notificationConcurrency,
   });
 
+  const pulse = async () => {
+    if (mongoose.connection.readyState === 1 && connections.every(c => c.status === "ready") &&
+        [emailWorker, leaderboardWorker, notificationWorker].every(worker => worker.isRunning())) {
+      await publishHeartbeat();
+    }
+  };
+  await pulse();
+  const heartbeat = setInterval(() => void pulse(), 10_000);
+  heartbeat.unref();
+
   let closing: Promise<void> | undefined;
   const shutdown = () => closing ??= drain();
   async function drain() {
+    clearInterval(heartbeat);
     logger.info("Graceful worker shutdown initiated...");
 
     const shutdownTimeout = setTimeout(() => {

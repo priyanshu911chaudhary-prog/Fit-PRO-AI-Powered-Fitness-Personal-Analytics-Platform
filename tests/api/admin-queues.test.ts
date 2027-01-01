@@ -144,6 +144,7 @@ describe("Protected Operational Endpoint: GET /api/admin/queues", () => {
     const data = await response.json();
     expect(data.statusCode).toBe(200);
     expect(data.data.redis).toBeDefined();
+    expect(["recent","missing","unknown"]).toContain(data.data.workerHeartbeat);
     expect(data.data.queues.email).toBeDefined();
     expect(data.data.queues.leaderboard).toBeDefined();
     expect(data.data.queues.notifications).toBeDefined();

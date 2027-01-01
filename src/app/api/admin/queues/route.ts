@@ -1,3 +1,4 @@
+import { readHeartbeat } from "@/lib/queues/heartbeat";
 import { z } from "zod";
 import { Types } from "mongoose";
 import { activityCollections } from "@/lib/queues/activity";
@@ -79,6 +80,7 @@ async function handleAdminQueues(
     }));
 
     const status = {
+      workerHeartbeat: await readHeartbeat(),
       redis: {
         isReady: isRedisReady(),
       },
@@ -143,7 +145,7 @@ async function handleAdminQueues(
 
     return NextResponse.json(
       new ApiResponse(200, "Queue and background job health retrieved successfully", status),
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "private, no-store" } }
     );
 }
 
