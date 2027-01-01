@@ -65,7 +65,7 @@ test("recovers from dashboard and Coach failures and keeps the draft available",
     await expect(page.getByRole("heading", { name: /Ordinary User/ })).toBeVisible();
 
     let historyUnavailable = true;
-    await page.route("**/api/coach/conversations", (route) => {
+    await page.route(/\/api\/coach\/conversations(?:\?.*)?$/, (route) => {
       if (historyUnavailable) return route.fulfill({ status: 503, json: { message: "Unavailable" } });
       return route.continue();
     });

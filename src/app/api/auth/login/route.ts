@@ -1,3 +1,4 @@
+import { startSession } from "@/lib/auth/sessions";
 
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
@@ -18,6 +19,7 @@ export const POST = withHandler(async (req: NextRequest) => {
   await checkRateLimit(req, {
     keyPrefix: "auth:login:ip",
     limit: 20,
+    failClosed: true,
     windowSeconds: 60 * 60,
     message: "Too many login attempts from this network. Please try again after an hour.",
   });
@@ -52,11 +54,7 @@ export const POST = withHandler(async (req: NextRequest) => {
     throw new ApiError(400, "Email not verified. Please check your email to verify your account.");
   }
 
-  const accessToken = await user.generateAccessToken();
-  const refreshToken = await user.generateRefreshToken();
-
-  user.refreshToken = refreshToken;
-  await user.save();
+  const { accessToken, refreshToken } = await startSession(user);
 
   const loggedInUser = await User.findById(user._id).select(
     "-password -refreshToken -emailVerificationToken -emailVerificationTokenExpiry -forgotPasswordToken -forgotPasswordTokenExpiry"

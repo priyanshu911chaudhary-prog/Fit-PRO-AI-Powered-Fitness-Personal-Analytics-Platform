@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 
 import { ApiError } from "./api-error";
 import { logger } from "../logger";
@@ -13,24 +15,13 @@ export interface RateLimitOptions {
   failClosed?: boolean;
 }
 
-/**
- * Derive the client IP from trusted proxy headers.
- * Extracts x-real-ip or the first hop in x-forwarded-for.
- */
+// Trust only an explicitly configured chain of proxies that append the peer IP.
 export function getTrustedClientIp(req: Request): string {
-  const realIp = req.headers.get("x-real-ip");
-  if (realIp) {
-    return realIp.trim();
+  const hops = Number(process.env.TRUSTED_PROXY_HOPS ?? "0");
+  if (Number.isSafeInteger(hops) && hops > 0) {
+    const ip = req.headers.get("x-forwarded-for")?.split(",").at(-hops)?.trim();
+    if (ip && isIP(ip)) return ip;
   }
-
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const firstIp = forwarded.split(",")[0].trim();
-    if (firstIp) {
-      return firstIp;
-    }
-  }
-
   return "127.0.0.1";
 }
 
@@ -55,7 +46,8 @@ export async function checkRateLimit(
   options: RateLimitOptions
 ): Promise<{ allowed: boolean; remaining: number; reset: Date }> {
   const ip = getTrustedClientIp(req);
-  const id = options.identifier || ip;
+  const value = options.identifier || ip;
+  const id = value.includes("@") ? createHash("sha256").update(value).digest("hex") : value;
   const key = `rate-limit:${options.keyPrefix}:${id}`;
   const windowMs = options.windowSeconds * 1000;
   const fallbackReset = new Date(Date.now() + windowMs);

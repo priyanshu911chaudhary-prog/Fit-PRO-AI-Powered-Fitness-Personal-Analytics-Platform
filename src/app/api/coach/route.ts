@@ -1,9 +1,10 @@
+import { getUserTimezone } from "@/lib/timezone";
 import { sendCoachMessageSchema } from "@/validators/coach.validator";
 import { validateBody } from "@/lib/api/with-validation";
 import { NextRequest } from "next/server";
 import { HEALTH_DISCLAIMER } from "@/lib/ai/gemini";
 import { streamCoachChat } from "@/lib/ai/coach";
-import { getCoachContext, prepareCoachTurn, saveCoachReply } from "@/lib/ai/coach-session";
+import { getCoachContext, prepareCoachTurn, runCoachTurn, saveCoachReply } from "@/lib/ai/coach-session";
 import { ApiError } from "@/lib/api/api-error";
 import { checkRateLimit } from "@/lib/api/rate-limit";
 import { withAuth } from "@/lib/api/with-auth";
@@ -15,7 +16,8 @@ export const maxDuration = 60;
 export const POST = withHandler(
   withAuth(async (req: NextRequest, _ctx: unknown, { userId }: TokenPayload) => {
     await checkRateLimit(req, {
-      keyPrefix: "ai:coach-stream",
+      keyPrefix: "ai:coach",
+      failClosed: true,
       limit: 15,
       windowSeconds: 60,
       identifier: userId,
@@ -39,14 +41,16 @@ export const POST = withHandler(
           if (turn.previousReply) {
             send({ chunk: turn.previousReply });
           } else {
-            let answer = "";
-            const context = await getCoachContext(userId);
-            for await (const chunk of streamCoachChat(input.message, context, turn.history, signal)) {
-              answer += chunk;
-              send({ chunk });
-            }
-            signal.throwIfAborted();
-            await saveCoachReply(userId, turn.id, answer.trim(), input.clientMessageId);
+            await runCoachTurn(userId, turn, async () => {
+              let answer = "";
+              const context = await getCoachContext(userId, input.message, getUserTimezone(req));
+              for await (const chunk of streamCoachChat(input.message, context, turn.history, signal)) {
+                answer += chunk;
+                send({ chunk });
+              }
+              signal.throwIfAborted();
+              await saveCoachReply(userId, turn, answer.trim(), input.clientMessageId);
+            });
           }
           send({ done: true, conversationId: turn.id, title: turn.title });
           send("[DONE]");

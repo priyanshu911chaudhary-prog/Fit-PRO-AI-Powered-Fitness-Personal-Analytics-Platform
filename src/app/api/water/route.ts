@@ -10,53 +10,26 @@ import { getWaterLogsForDay } from "@/lib/water-today";
 import { TokenPayload } from "@/lib/auth/jwt";
 import { WaterLog } from "@/models/waterLog";
 import { logWaterSchema } from "@/validators/water.validator";
-import { invalidateDashboardCache } from "@/lib/cache/redis-cache";
-import { recalculateUserWeeklyScore } from "@/lib/leaderboard/recomputation";
-import { enqueueLeaderboardRecalculation } from "@/lib/queues/jobs";
+import { pendingActivity, publishActivity } from "@/lib/queues/activity";
 
 export const POST = withHandler(
   withAuth(async (req: NextRequest, _ctx: unknown, sessionUser: TokenPayload) => {
     const body = await validateBody(req, logWaterSchema);
     const userId = sessionUser.userId;
 
+    const date = body.date || new Date();
+    const zone = req.headers.get("x-timezone")?.trim() || "Asia/Kolkata";
+    const { formatInTimezone } = await import("@/lib/timezone");
+    const event = pendingActivity(formatInTimezone(date, zone));
     const waterLog = await WaterLog.create({
+      activityEvent: event,
       user: userId,
       amountMl: body.amountMl,
-      date: body.date || new Date(),
+      date,
     });
 
-    try {
-      await invalidateDashboardCache(userId);
-    } catch {
-      // Safe fallback if Redis is unavailable
-    }
-
-    try {
-      await recalculateUserWeeklyScore(userId);
-    } catch {
-      // Safe fallback: failure is queued into LeaderboardOutbox
-    }
-
-    try {
-      await enqueueLeaderboardRecalculation({ userId });
-    } catch {
-      // Safe fallback: handled via durable outbox
-    }
-
-    try {
-      const userTimezone = req.headers.get("x-timezone")?.trim() || "Asia/Kolkata";
-      const { formatInTimezone } = await import("@/lib/timezone");
-      const localDate = formatInTimezone(waterLog.date, userTimezone);
-      const { enqueueActivityEvaluation } = await import("@/lib/queues/jobs");
-      await enqueueActivityEvaluation({
-        userId,
-        eventType: "water",
-        logId: waterLog._id.toString(),
-        date: localDate,
-      });
-    } catch {
-      // Safe fallback
-    }
+    await publishActivity("water", userId, waterLog._id, event);
+    waterLog.activityEvent = undefined;
 
     return NextResponse.json(
       new ApiResponse(201, "Water intake logged successfully", waterLog),

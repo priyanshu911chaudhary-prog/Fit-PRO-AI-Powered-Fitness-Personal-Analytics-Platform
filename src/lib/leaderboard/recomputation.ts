@@ -21,7 +21,8 @@ import { logger } from "@/lib/logger";
  */
 export async function recalculateUserWeeklyScore(
   userIdInput: string | mongoose.Types.ObjectId,
-  targetWeekStart?: string
+  targetWeekStart?: string,
+  recovering = false,
 ): Promise<void> {
   const userId = typeof userIdInput === "string" ? new mongoose.Types.ObjectId(userIdInput) : userIdInput;
   const { weekStart, weekEnd, days } = targetWeekStart
@@ -143,111 +144,59 @@ export async function recalculateUserWeeklyScore(
 
     // 8. Durable MongoDB Upsert with concurrency guard
     // We update only if the existing record was computed at or before our calculation started
-    const updateResult = await WeeklyLeaderboardEntry.updateOne(
-      {
-        user: userId,
-        weekStart,
-        $or: [
-          { computedAt: { $lte: computationStartedAt } },
-          { computedAt: { $exists: false } },
-        ],
-      },
-      {
-        $set: {
-          weekEnd,
-          scoreBasisPoints: breakdown.scoreBasisPoints,
-          displayScore: breakdown.displayScore,
-          workoutComponent: breakdown.workoutAttainment,
-          proteinComponent: breakdown.proteinAttainment,
-          hydrationComponent: breakdown.hydrationAttainment,
-          qualifyingWorkoutsCount: breakdown.qualifyingWorkoutsCount,
-          trackedDaysCount: breakdown.trackedDaysCount,
-          isEligible: breakdown.isEligible && (settings?.optIn ?? false),
-          ineligibilityReason: !settings?.optIn
-            ? "Not opted in to public leaderboard"
-            : breakdown.ineligibilityReason,
-          targetSnapshot: {
-            weeklyWorkoutGoal: targets.weeklyWorkoutGoal,
-            dailyProteinTarget: targets.dailyProteinTarget,
-            dailyHydrationTarget: targets.dailyHydrationTarget,
-          },
-          displayNameSnapshot,
-          scoringVersion: 1,
-          isFinalized: false,
-          computedAt: computationStartedAt,
+    const filter = {
+      user: userId, weekStart, isFinalized: { $ne: true },
+      $or: [{ computedAt: { $lte: computationStartedAt } }, { computedAt: { $exists: false } }],
+    };
+    const update = {
+      $inc: { revision: 1 },
+      $set: {
+        weekEnd,
+        scoreBasisPoints: breakdown.scoreBasisPoints,
+        displayScore: breakdown.displayScore,
+        workoutComponent: breakdown.workoutAttainment,
+        proteinComponent: breakdown.proteinAttainment,
+        hydrationComponent: breakdown.hydrationAttainment,
+        qualifyingWorkoutsCount: breakdown.qualifyingWorkoutsCount,
+        trackedDaysCount: breakdown.trackedDaysCount,
+        isEligible: breakdown.isEligible && (settings?.optIn ?? false),
+        ineligibilityReason: !settings?.optIn
+          ? "Not opted in to public leaderboard"
+          : breakdown.ineligibilityReason,
+        targetSnapshot: {
+          weeklyWorkoutGoal: targets.weeklyWorkoutGoal,
+          dailyProteinTarget: targets.dailyProteinTarget,
+          dailyHydrationTarget: targets.dailyHydrationTarget,
         },
-      }
-    );
-
-    let isSuperseded = false;
-    if (updateResult.matchedCount === 0) {
-      // Either document doesn't exist yet, OR an existing document has a strictly newer computedAt
-      const existing = await WeeklyLeaderboardEntry.findOne({ user: userId, weekStart });
-      if (existing) {
-        if (existing.computedAt > computationStartedAt) {
-          isSuperseded = true;
-          logger.info("Skipping write of superseded score computation", {
-            userId: userId.toString(),
-            weekStart,
-          });
-        }
-      } else {
-        // First entry for this user and week: insert safely
-        await WeeklyLeaderboardEntry.create({
-          user: userId,
-          weekStart,
-          weekEnd,
-          scoreBasisPoints: breakdown.scoreBasisPoints,
-          displayScore: breakdown.displayScore,
-          workoutComponent: breakdown.workoutAttainment,
-          proteinComponent: breakdown.proteinAttainment,
-          hydrationComponent: breakdown.hydrationAttainment,
-          qualifyingWorkoutsCount: breakdown.qualifyingWorkoutsCount,
-          trackedDaysCount: breakdown.trackedDaysCount,
-          isEligible: breakdown.isEligible && (settings?.optIn ?? false),
-          ineligibilityReason: !settings?.optIn
-            ? "Not opted in to public leaderboard"
-            : breakdown.ineligibilityReason,
-          targetSnapshot: {
-            weeklyWorkoutGoal: targets.weeklyWorkoutGoal,
-            dailyProteinTarget: targets.dailyProteinTarget,
-            dailyHydrationTarget: targets.dailyHydrationTarget,
-          },
-          displayNameSnapshot,
-          scoringVersion: 1,
-          isFinalized: false,
-          computedAt: computationStartedAt,
-        }).catch((err) => {
-          if (err.code !== 11000) throw err;
-        });
-      }
+        displayNameSnapshot,
+        scoringVersion: 1,
+        isFinalized: false,
+        computedAt: computationStartedAt,
+      },
+    };
+    const write = (upsert: boolean) => WeeklyLeaderboardEntry.findOneAndUpdate(
+      filter, update, { upsert, returnDocument: "after" },
+    ).select("+revision");
+    const entry = await write(!existingEntry).catch(err => {
+      if (err.code !== 11000) throw err;
+      return write(false); // Another first insert won. Recheck the time guard.
+    });
+    if (!entry) return;
+    if (entry.isEligible) {
+      await updateRedisLeaderboardScore(weekStart, String(userId), entry.scoreBasisPoints, entry.revision);
+    } else {
+      await removeRedisLeaderboardParticipant(weekStart, String(userId), entry.revision);
     }
-
-    // 9. Update Redis sorted set ONLY if this calculation was not superseded
-    if (!isSuperseded) {
-      const shouldRank = (settings?.optIn ?? false) && breakdown.isEligible;
-      if (shouldRank) {
-        await updateRedisLeaderboardScore(weekStart, userId.toString(), breakdown.scoreBasisPoints);
-      } else {
-        await removeRedisLeaderboardParticipant(weekStart, userId.toString());
-      }
-    }
-
-    // 10. Clear any pending outbox entry for this user and week
-    await LeaderboardOutbox.deleteMany({
-      user: userId,
-      weekStart,
-      status: "pending",
-    }).catch(() => {});
   } catch (error) {
     logger.error(
       "Error during weekly score recomputation; queueing outbox recovery job",
       { userId: userId.toString(), weekStart, error: (error as Error).message }
     );
 
-    // Enqueue outbox job so failure is durable and recoverable
+    if (recovering) throw error;
+    // Never overwrite a claim already being processed.
     await LeaderboardOutbox.findOneAndUpdate(
-      { user: userId, weekStart },
+      { user: userId, weekStart, status: "pending" },
       {
         $setOnInsert: { attempts: 0 },
         $set: {
@@ -293,10 +242,13 @@ export async function finalizeCompetitionWeek(weekStart: string): Promise<boolea
   await processLeaderboardOutbox(50);
   const pendingCount = await LeaderboardOutbox.countDocuments({
     weekStart,
-    status: { $in: ["pending", "processing"] },
-    attempts: { $lt: 5 },
+    status: { $in: ["pending", "processing", "failed"] },
   });
-  if (pendingCount > 0) {
+  const activityPending = await Promise.all([WorkoutLog, MealLog, WaterLog].map(model =>
+    model.collection.findOne({ "activityEvent.due": { $exists: true },
+        "activityEvent.weekStart": weekStart, "activityEvent.scorePending": true },
+      { projection: { _id: 1 } })));
+  if (pendingCount > 0 || activityPending.some(Boolean)) {
     logger.warn("Cannot finalize week while unresolved recalculation jobs remain in outbox", {
       weekStart,
       pendingCount,
@@ -352,6 +304,9 @@ export async function finalizeCompetitionWeek(weekStart: string): Promise<boolea
  */
 export async function processLeaderboardOutbox(maxJobs = 50): Promise<number> {
   let processedCount = 0;
+  const stale = { status: "processing" as const, updatedAt: { $lt: new Date(Date.now() - 600000) } };
+  await LeaderboardOutbox.updateMany({ ...stale, attempts: { $gte: 5 } }, { $set: { status: "failed" } });
+  await LeaderboardOutbox.updateMany({ ...stale, attempts: { $lt: 5 } }, { $set: { status: "pending" } });
 
   for (let i = 0; i < maxJobs; i++) {
     // Atomically claim one pending job
@@ -359,6 +314,7 @@ export async function processLeaderboardOutbox(maxJobs = 50): Promise<number> {
       {
         status: "pending",
         attempts: { $lt: 5 },
+        $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: new Date() } }],
       },
       {
         $set: { status: "processing" },
@@ -371,16 +327,19 @@ export async function processLeaderboardOutbox(maxJobs = 50): Promise<number> {
       break; // No more pending jobs
     }
 
+    // Only the owner of a recovery claim can acknowledge that record.
+    const claim = { _id: job._id, status: "processing" as const, attempts: job.attempts };
     try {
-      await recalculateUserWeeklyScore(job.user, job.weekStart);
-      await LeaderboardOutbox.deleteOne({ _id: job._id }).catch(() => {});
+      await recalculateUserWeeklyScore(job.user, job.weekStart, true);
+      await LeaderboardOutbox.deleteOne(claim);
       processedCount++;
     } catch (err) {
       await LeaderboardOutbox.updateOne(
-        { _id: job._id },
+        claim,
         {
           $set: {
             status: job.attempts >= 5 ? "failed" : "pending",
+            nextAttemptAt: new Date(Date.now() + 1000 * 2 ** (job.attempts - 1)),
             lastError: (err as Error).message,
           },
         }

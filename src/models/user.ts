@@ -3,6 +3,18 @@ import crypto from "crypto";
 import mongoose, { Document, Model, Schema } from "mongoose";
 import { signAccessToken, signRefreshToken } from "../lib/auth/jwt";
 
+export interface DeviceSession {
+  sid: string;
+  hash: string;
+  previousHash?: string;
+  graceUntil?: Date;
+  legacyHash?: string;
+  legacyUntil?: Date;
+  jti: string;
+  iat: number;
+  exp: number;
+}
+
 export interface IUser extends Document {
   _id: mongoose.Types.ObjectId;
   fullName: string;
@@ -14,6 +26,8 @@ export interface IUser extends Document {
   role: "user" | "admin";
   googleId?: string | null;
   microsoftId?: string | null;
+  legacyAccessRevoked?: boolean;
+  sessions?: DeviceSession[];
   refreshToken?: string;
   previousRefreshToken?: string;
   previousRefreshTokenExpiry?: Date;
@@ -25,7 +39,7 @@ export interface IUser extends Document {
   createdAt: Date;
   updatedAt: Date;
   comparePassword(password: string): Promise<boolean>;
-  generateAccessToken(hasProfile?: boolean): Promise<string>;
+  generateAccessToken(hasProfile?: boolean, sid?: string): Promise<string>;
   generateRefreshToken(): Promise<string>;
   generateTemporaryToken(durationMs?: number): {
     unhasedToken: string;
@@ -87,6 +101,22 @@ const userSchema = new Schema<IUser>(
       type: String,
       default: null,
     },
+    legacyAccessRevoked: { type:Boolean, select:false },
+    sessions: {
+      type: [new Schema<DeviceSession>({
+        sid: {type:String,required:true},
+        hash: {type:String,required:true},
+        previousHash: String,
+        graceUntil: Date,
+        legacyHash: String,
+        legacyUntil: Date,
+        jti: {type:String,required:true},
+        iat: {type:Number,required:true},
+        exp: {type:Number,required:true},
+      }, {_id:false})],
+      default: undefined,
+      select: false,
+    },
     refreshToken: {
       type: String,
       select: false,
@@ -135,7 +165,7 @@ userSchema.methods.comparePassword = async function (password: string): Promise<
   return await bcrypt.compare(password, this.password);
 };
 
-userSchema.methods.generateAccessToken = async function (hasProfile?: boolean): Promise<string> {
+userSchema.methods.generateAccessToken = async function (hasProfile?: boolean, sid?: string): Promise<string> {
   let isProfileComplete = hasProfile;
   if (isProfileComplete === undefined) {
     try {
@@ -151,6 +181,7 @@ userSchema.methods.generateAccessToken = async function (hasProfile?: boolean): 
     email: this.email,
     role: this.role || "user",
     hasProfile: isProfileComplete,
+    sid,
     tokenVersion: typeof this.tokenVersion === "number" ? this.tokenVersion : 0,
   });
 };

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import { FinishReason } from "@google/genai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -21,15 +22,21 @@ describe("Coach workflow", () => {
     vi.stubEnv("AI_PROVIDER_MOCK", "false");
     models.generateContent.mockResolvedValue({ functionCalls: [{ name: "recent_workouts" }] });
     models.generateContentStream.mockResolvedValue((async function* () {
-      yield { text: "One logged workout.", candidates: [{ finishReason: FinishReason.STOP }] };
+      yield { text: "One logged workout.", usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3 }, candidates: [{ finishReason: FinishReason.STOP }] };
     })());
 
+    const log = vi.spyOn(logger, "info");
     const reply = await generateCoachChatJSON("Show my recent workout", {
       recentWorkouts: [{ title: "Saturday session", totalDuration: 30 }],
       recentMeals: [{ title: "Private lunch", totalCalories: 500 }],
     }, []);
 
     expect(reply).toBe("One logged workout.");
+    expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      event: "ai.stream", inputTokens: 9, outputTokens: 3, durationMs: expect.any(Number),
+    }));
+    expect(JSON.stringify(log.mock.calls)).not.toContain("Saturday session");
+    log.mockRestore();
     const [request] = models.generateContentStream.mock.calls[0];
     expect(request.contents[0].parts[0].text).toContain("Saturday session");
     expect(request.contents[0].parts[0].text).toContain("Workout logging and equipment");

@@ -55,6 +55,31 @@ describe("Email Provider — Mailtrap API Transport & Stream Routing", () => {
   });
 
   describe("Mailtrap API Transport Configuration & Stream Routing", () => {
+    it("escapes personalized HTML while retaining text and action links", async () => {
+      const sendMail = vi.fn().mockResolvedValue({messageId: "fixture"});
+      vi.spyOn(nodemailer, "createTransport").mockReturnValue({sendMail} as unknown as ReturnType<typeof nodemailer.createTransport>);
+      vi.spyOn(envModule, "env", "get").mockReturnValue({
+        ...envModule.env, EMAIL_PROVIDER: "mailtrap", MAILTRAP_API_TOKEN: "fixture",
+      });
+      const link = "https://fitpro.local/verify?token=test&source=mail";
+      await sendEmail({
+        email: "fixture@example.com", subject: "Verify",
+        mailgenContent: emailVerificationTemplate("<strong>Demo</strong>", link),
+      });
+      const {text,html} = sendMail.mock.calls[0][0];
+      expect(html).not.toContain("<strong>Demo</strong>");
+      expect(html).toContain("&lt;strong&gt;Demo&lt;/strong&gt;");
+      expect(html).toContain(link.replace("&","&amp;"));
+      expect(text).toContain(link);
+    });
+
+    it("rejects non-web action links before sending", async () => {
+      await expect(sendEmail({
+        email: "fixture@example.com", subject: "Verify",
+        mailgenContent: passwordResetTemplate("Demo", "data:text/plain,invalid"),
+      })).rejects.toThrow("Invalid email action URL");
+    });
+
     it("routes transactional email to Mailtrap with default transactional configuration", async () => {
       const mockSendMail = vi.fn().mockResolvedValue({
         messageId: "mt-txn-msg-999",

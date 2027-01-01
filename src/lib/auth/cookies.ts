@@ -1,10 +1,22 @@
+import { decodeJwt } from "jose";
 import { NextResponse } from "next/server";
 
 export const ACCESS_COOKIE_NAME = "accessToken";
 export const REFRESH_COOKIE_NAME = "refreshToken";
 
-export const ACCESS_COOKIE_MAX_AGE = 7 * 24 * 60 * 60; // 7 days in seconds
-export const REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days in seconds
+export const ACCESS_COOKIE_MAX_AGE = 15 * 60;
+export const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
+
+// Only for cookies issued by our signer. A grace retry must not restart the clock.
+function remainingSeconds(token: string, fallback: number) {
+  try {
+    const {exp} = decodeJwt(token);
+    if(exp) return Math.max(0, exp - Math.floor(Date.now()/1000));
+  } catch {
+    // Compatibility with opaque cookie values.
+  }
+  return fallback;
+}
 
 export function setAuthCookies(
   res: NextResponse,
@@ -19,7 +31,7 @@ export function setAuthCookies(
     secure: isProduction,
     sameSite: "lax",
     path: "/",
-    maxAge: ACCESS_COOKIE_MAX_AGE,
+    maxAge: remainingSeconds(accessToken, ACCESS_COOKIE_MAX_AGE),
   });
 
   // Refresh token cookie (scoped to /api/auth as requested)
@@ -29,7 +41,7 @@ export function setAuthCookies(
       secure: isProduction,
       sameSite: "lax",
       path: "/api/auth",
-      maxAge: REFRESH_COOKIE_MAX_AGE,
+      maxAge: remainingSeconds(refreshToken, REFRESH_COOKIE_MAX_AGE),
     });
   }
 }

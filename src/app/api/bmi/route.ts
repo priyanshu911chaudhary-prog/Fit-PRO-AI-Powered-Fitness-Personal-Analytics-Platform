@@ -7,6 +7,7 @@ import { validateBody } from "@/lib/api/with-validation";
 import { TokenPayload } from "@/lib/auth/jwt";
 import { calculateBMI } from "@/lib/fitness-calc";
 import { formatInTimezone, getUserTimezone } from "@/lib/timezone";
+import { ensureBmiBaseline } from "@/lib/bmi-baseline";
 import { Bmi } from "@/models/bmi";
 import { Profile } from "@/models/profile";
 import { logBmiSchema } from "@/validators/bmi.validator";
@@ -62,16 +63,7 @@ export const GET = withHandler(
     if (!history || history.length === 0) {
       const profile = await Profile.findOne({ user: userId });
       if (profile && profile.weight && profile.height) {
-        const { bmi, category } = calculateBMI(profile.weight, profile.height);
-        const baseline = await Bmi.create({
-          user: userId,
-          weight: profile.weight,
-          height: profile.height,
-          bmi,
-          category,
-          date: profile.createdAt || new Date(),
-        });
-        history = [baseline];
+        history = [await ensureBmiBaseline(profile)];
       }
     }
 

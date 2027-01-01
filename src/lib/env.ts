@@ -44,18 +44,19 @@ export function getEnv(): Env {
     process.env.MONGODB_URI = process.env.MONGO_URI;
   }
 
+  const runtime = process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build";
+  if (runtime && process.env.EMAIL_PROVIDER === "mailtrap" && (!process.env.MAILTRAP_API_TOKEN?.trim() || process.env.MAILTRAP_API_TOKEN.trim() === "your_mailtrap_api_token_here")) {
+    throw new Error("Environment validation failed: MAILTRAP_API_TOKEN is required for Mailtrap");
+  }
   const result = envSchema.safeParse(process.env);
 
   if (!result.success) {
     const errorDetails = result.error.issues
-      .map((issue) => `  - ${issue.path.join(".")}: ${issue.message}`)
+      .map((issue) => `  - ${issue.path.join(".")}: ${issue.code}`)
       .join("\n");
 
     // In production runtime or when server starts, fail fast
-    if (process.env.NODE_ENV === "production" && !process.env.NEXT_PHASE) {
-      if (process.env.EMAIL_PROVIDER === "mailtrap" && !process.env.MAILTRAP_API_TOKEN) {
-        throw new Error("Environment validation failed: MAILTRAP_API_TOKEN is required when EMAIL_PROVIDER is mailtrap in production");
-      }
+    if (runtime) {
       logger.error("Environment validation failed", {
         event: "config.validation.failed",
         issueCount: result.error.issues.length,
@@ -106,6 +107,25 @@ export function getEnv(): Env {
     return parsedEnv;
   }
 
+  if (runtime) {
+    const config = result.data;
+    const secretFields = ["ACCESS_TOKEN_SECRET", "REFRESH_TOKEN_SECRET", "ADMIN_API_KEY", "EMAIL_PAYLOAD_SECRET"] as const;
+    for (const field of secretFields) {
+      const value = config[field];
+      if (value && (/^(?:your_|default_dev_)/.test(value.trim()) || value.trim().length < 16)) {
+        throw new Error(`Environment validation failed: replace the placeholder or weak ${field}`);
+      }
+    }
+    if (config.ACCESS_TOKEN_SECRET === config.REFRESH_TOKEN_SECRET) {
+      throw new Error("Environment validation failed: REFRESH_TOKEN_SECRET must differ from ACCESS_TOKEN_SECRET");
+    }
+    const url = new URL(config.APP_URL);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (!process.env.APP_URL || url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
+        (url.protocol !== "https:" && !(local && url.protocol === "http:"))) {
+      throw new Error("Environment validation failed: APP_URL must be an HTTPS origin or local HTTP origin");
+    }
+  }
   parsedEnv = result.data;
   return parsedEnv;
 }

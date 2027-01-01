@@ -11,9 +11,7 @@ import { Exercise } from "@/models/exercise";
 import { WorkoutLog } from "@/models/workoutLog";
 import { getUserTimezone, getDayBoundsInTimezone, formatInTimezone } from "@/lib/timezone";
 import { calculateEstimatedCaloriesBurn, getLoggedVolume } from "@/features/workout/lib/calculations";
-import { invalidateDashboardCache } from "@/lib/cache/redis-cache";
-import { recalculateUserWeeklyScore } from "@/lib/leaderboard/recomputation";
-import { enqueueLeaderboardRecalculation } from "@/lib/queues/jobs";
+import { pendingActivity, publishActivity } from "@/lib/queues/activity";
 import {
   logWorkoutSchema,
   workoutHistoryQuerySchema,
@@ -35,7 +33,9 @@ export const POST = withHandler(
     const userTimezone = getUserTimezone(req);
     const logDate = body.date || formatInTimezone(new Date(), userTimezone);
 
+    const event = pendingActivity(logDate);
     const newLog = await WorkoutLog.create({
+      activityEvent: event,
       user: userId,
       title: body.title,
       exercises: body.exercises,
@@ -49,35 +49,7 @@ export const POST = withHandler(
       "name targetMuscle category equipment"
     );
 
-    try {
-      await invalidateDashboardCache(userId);
-    } catch {
-      // Safe fallback if Redis is unavailable
-    }
-
-    try {
-      await recalculateUserWeeklyScore(userId);
-    } catch {
-      // Safe fallback: failure is queued into LeaderboardOutbox
-    }
-
-    try {
-      await enqueueLeaderboardRecalculation({ userId });
-    } catch {
-      // Safe fallback: handled via durable outbox
-    }
-
-    try {
-      const { enqueueActivityEvaluation } = await import("@/lib/queues/jobs");
-      await enqueueActivityEvaluation({
-        userId,
-        eventType: "workout",
-        logId: newLog._id.toString(),
-        date: logDate,
-      });
-    } catch {
-      // Safe fallback
-    }
+    await publishActivity("workout", userId, newLog._id, event);
 
     return NextResponse.json(
       new ApiResponse(201, "Workout logged successfully!", populatedLog),

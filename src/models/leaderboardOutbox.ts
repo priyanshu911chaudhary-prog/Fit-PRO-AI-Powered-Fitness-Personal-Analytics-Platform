@@ -5,6 +5,7 @@ export interface ILeaderboardOutbox extends Document {
   weekStart: string;
   attempts: number;
   lastError?: string;
+  nextAttemptAt?: Date;
   status: "pending" | "processing" | "completed" | "failed";
   createdAt: Date;
   updatedAt: Date;
@@ -27,6 +28,7 @@ const leaderboardOutboxSchema = new Schema<ILeaderboardOutbox>(
       type: Number,
       default: 0,
     },
+    nextAttemptAt: Date,
     lastError: {
       type: String,
     },

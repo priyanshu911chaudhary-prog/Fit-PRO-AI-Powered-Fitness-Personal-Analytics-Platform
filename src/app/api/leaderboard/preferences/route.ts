@@ -11,7 +11,7 @@ import { User } from "@/models/user";
 import { resolveUserTargets } from "@/lib/leaderboard/targets";
 import { getCompetitionWeek, getNextCompetitionWeek } from "@/lib/leaderboard/calendar";
 import { enqueueLeaderboardRecalculation } from "@/lib/queues/jobs";
-import { removeRedisLeaderboardParticipant } from "@/lib/leaderboard/redis-ranking";
+import { recalculateUserWeeklyScore } from "@/lib/leaderboard/recomputation";
 
 export const GET = withHandler(
   withAuth(async (_req: NextRequest, _ctx: unknown, sessionUser: TokenPayload) => {
@@ -114,25 +114,13 @@ export const PATCH = withHandler(
     // Handle opt-in toggle
     if (body.optIn !== undefined) {
       settings.optIn = body.optIn;
-
-      if (!body.optIn) {
-        // Immediate opt-out: remove from active Redis sorted set
-        await removeRedisLeaderboardParticipant(weekStart, userId);
-
-        // Update MongoDB current week record to ineligible
-        await WeeklyLeaderboardEntry.findOneAndUpdate(
-          { user: userId, weekStart },
-          {
-            $set: {
-              isEligible: false,
-              ineligibilityReason: "Not opted in to public leaderboard",
-            },
-          }
-        ).catch(() => {});
-      }
     }
 
     await settings.save();
+    if (body.optIn === false) {
+      // Persist the preference first. Recalculation records projection failures for replay.
+      await recalculateUserWeeklyScore(userId, weekStart).catch(() => {});
+    }
 
     // Recompute current week score to apply changes asynchronously
     if (settings.optIn) {

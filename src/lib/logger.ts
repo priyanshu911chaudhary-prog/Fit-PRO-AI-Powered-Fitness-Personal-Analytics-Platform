@@ -2,6 +2,7 @@
 import "server-only";
 
 import pino from "pino";
+import { requestContext } from "./request-context";
 
 export interface LogMeta {
   requestId?: string;
@@ -15,7 +16,26 @@ export interface LogMeta {
 
 const isDevelopment = process.env.NODE_ENV === "development";
 
+// Only low-cardinality labels and measurements may cross the logging boundary.
+const fields = new Set([
+  "requestId", "method", "path", "status", "event", "outcome", "durationMs", "dependency",
+  "operation", "errorCount", "queue", "jobName", "attemptsMade", "waitMs", "processingMs",
+  "inputTokens", "outputTokens", "totalTokens", "firstChunkMs", "ttlSeconds", "newVersion",
+  "emailConcurrency", "leaderboardConcurrency", "notificationConcurrency", "stream", "model",
+]);
+
+export function safeFields(meta: LogMeta) {
+  return Object.fromEntries(Object.entries(meta).filter(([key, value]) =>
+    fields.has(key) && (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+  ));
+}
+
 const pinoLogger = pino({
+  mixin() {
+    const requestId = requestContext.getStore();
+    return requestId ? { requestId } : {};
+  },
+  formatters: { log: safeFields },
   level:
     process.env.LOG_LEVEL ??
     (isDevelopment ? "debug" : "info"),

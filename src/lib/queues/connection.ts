@@ -5,7 +5,7 @@ const REDIS_URL = process.env.REDIS_URL || "redis://127.0.0.1:6379";
 
 /**
  * Returns connection options configured strictly for BullMQ.
- * CRITICAL: maxRetriesPerRequest MUST be null for BullMQ workers and queues.
+ * CRITICAL: maxRetriesPerRequest must be null for blocking workers.
  * enableOfflineQueue is enabled so commands can be queued while reconnecting.
  */
 export function getBullMQConnectionOptions(): RedisOptions {
@@ -35,8 +35,6 @@ export function createBullMQConnection(customOptions?: Partial<RedisOptions>): R
   const options: RedisOptions = {
     ...getBullMQConnectionOptions(),
     ...customOptions,
-    // Enforce maxRetriesPerRequest: null regardless of overrides
-    maxRetriesPerRequest: null,
   };
 
   const client = new Redis(REDIS_URL, options);

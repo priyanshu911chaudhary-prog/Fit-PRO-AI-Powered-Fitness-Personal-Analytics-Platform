@@ -11,9 +11,10 @@ interface WaterIntakeLogProps {
   isLoading: boolean;
   onDelete?: (id: string) => void;
   date?: string;
+  disabled?: boolean;
 }
 
-export function WaterIntakeLog({ logs, isLoading, onDelete, date }: WaterIntakeLogProps) {
+export function WaterIntakeLog({ logs, isLoading, onDelete, date, disabled }: WaterIntakeLogProps) {
   return (
     <Card className="border-border/70 bg-card  shadow-lg">
       <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-border/40">
@@ -88,6 +89,7 @@ export function WaterIntakeLog({ logs, isLoading, onDelete, date }: WaterIntakeL
                   {onDelete && <Button
                     variant="ghost"
                     size="icon"
+                    disabled={disabled}
                     onClick={() => onDelete(log._id)}
                     className="size-8 text-muted-foreground hover:text-rose-700 dark:text-rose-400 transition-colors cursor-pointer"
                     aria-label="Delete water log"

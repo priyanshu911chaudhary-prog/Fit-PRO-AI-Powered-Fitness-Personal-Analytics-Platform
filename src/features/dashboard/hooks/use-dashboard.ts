@@ -55,7 +55,8 @@ export function useDashboard() {
       });
       if (res.success) {
         toast.success(`${ml} ml of water logged`);
-        await Promise.all([dashboard.refetch(), queryClient.invalidateQueries({ queryKey: ["weekly-review", user?._id] })]);
+        await Promise.all([dashboard.refetch(), ...["weekly-review","water-history","water-today"].map(name =>
+          queryClient.invalidateQueries({queryKey:[name,user?._id]}))]);
       }
     } catch {
       toast.error("Failed to log water intake");

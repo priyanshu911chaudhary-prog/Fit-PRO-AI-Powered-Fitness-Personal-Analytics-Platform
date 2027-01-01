@@ -8,6 +8,9 @@ interface CoachSidebarProps {
   conversations: ConversationSummary[];
   activeConversationId: string | null;
   isLoadingConversations: boolean;
+  hasMore:boolean;
+  loadingMore:boolean;
+  onLoadMore:()=>void;
   historyError: boolean;
   onRetryHistory: () => void;
   isStreaming: boolean;
@@ -20,6 +23,7 @@ export function CoachSidebar({
   conversations,
   activeConversationId,
   isLoadingConversations,
+  hasMore, loadingMore, onLoadMore,
   historyError,
   onRetryHistory,
   isStreaming,
@@ -87,11 +91,11 @@ export function CoachSidebar({
                 )}
               >
                 <button type="button" disabled={isStreaming} onClick={() => onSelectConversation(conv._id)} className="flex flex-1 flex-col text-left min-w-0 pr-6 space-y-1">
-                  <span className={cn("font-semibold truncate text-xs", isActive ? "text-emerald-700 dark:text-emerald-400" : "text-foreground")}>
+                  <span className={cn("max-w-full font-semibold truncate text-xs", isActive ? "text-emerald-700 dark:text-emerald-400" : "text-foreground")}>
                     {conv.title || "Untitled chat"}
                   </span>
                   {conv.lastMessage && (
-                    <p className="text-xs text-muted-foreground truncate font-mono">
+                    <p className="max-w-full text-xs text-muted-foreground truncate font-mono">
                       {conv.lastMessage.content}
                     </p>
                   )}
@@ -115,6 +119,10 @@ export function CoachSidebar({
               </div>
             );
           })
+        )}
+        {!historyError && hasMore && (
+          <Button className="my-2 w-full" variant="outline" disabled={loadingMore || isStreaming}
+            onClick={onLoadMore}>{loadingMore ? "Loading…" : "Load more conversations"}</Button>
         )}
       </div>
     </div>

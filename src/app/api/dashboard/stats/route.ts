@@ -1,32 +1,42 @@
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError } from "@/lib/api/api-error";
 import { ApiResponse } from "@/lib/api/api-response";
 import { withAuth } from "@/lib/api/with-auth";
 import { withHandler } from "@/lib/api/with-handler";
 import { TokenPayload } from "@/lib/auth/jwt";
-import { calculateAge, calculateBMI, getFitnessMetrics } from "@/lib/fitness-calc";
+import { calculateAge, getFitnessMetrics } from "@/lib/fitness-calc";
 import { formatInTimezone, getUserTimezone } from "@/lib/timezone";
 import { getCachedOrFetch, getDashboardVersion } from "@/lib/cache/redis-cache";
+import { ensureBmiBaseline } from "@/lib/bmi-baseline";
 import { Bmi } from "@/models/bmi";
 import { MealLog } from "@/models/mealLog";
 import { Profile } from "@/models/profile";
 import { getWaterToday } from "@/lib/water-today";
+import { getWorkoutStreak } from "@/lib/workout-streak";
 import { WorkoutLog } from "@/models/workoutLog";
 import { UserGenderEnum } from "@/constants";
 
-const DASHBOARD_CACHE_TTL = 30; // 30 seconds
+const configuredTTL = Number(process.env.DASHBOARD_CACHE_TTL_SECONDS);
+const DASHBOARD_CACHE_TTL = Number.isInteger(configuredTTL) && configuredTTL >= 1 && configuredTTL <= 300
+  ? configuredTTL : 30;
 
 async function computeDashboardStats(userId: string, timeZone: string) {
   const todayStr = formatInTimezone(new Date(), timeZone);
-  const [profile, initialBmiHistory, allWorkoutLogs, recentWorkouts, recentMeals, waterToday] =
+  const started = performance.now();
+  const [profile, initialBmiHistory, streak, recentWorkouts, recentMeals, waterToday] =
     await Promise.all([
       Profile.findOne({ user: userId }),
       Bmi.find({ user: userId }).sort({ date: -1, _id: -1 }).limit(30).select("bmi weight date createdAt -_id"),
-      WorkoutLog.find({ user: userId }).select("date createdAt"),
+      getWorkoutStreak(userId, todayStr, timeZone),
       WorkoutLog.find({ user: userId }).sort({ createdAt: -1 }).limit(3),
       MealLog.find({ user: userId }).sort({ createdAt: -1 }).limit(3),
       getWaterToday(userId, timeZone),
     ]);
+
+  logger.info("Dashboard read batch", {
+    event: "db.batch", operation: "dashboard", durationMs: performance.now() - started,
+  });
 
   if (!profile) {
     throw new ApiError(404, "Profile not found. Please complete onboarding.");
@@ -36,28 +46,7 @@ async function computeDashboardStats(userId: string, timeZone: string) {
 
   // Auto-seed initial baseline BMI record if none exists yet
   if (bmiHistory.length === 0 && profile.weight && profile.height) {
-    const { bmi, category } = calculateBMI(profile.weight, profile.height);
-    const baseline = await Bmi.create({
-      user: userId,
-      weight: profile.weight,
-      height: profile.height,
-      bmi,
-      category,
-      date: profile.createdAt || new Date(),
-    });
-    bmiHistory = [baseline];
-  }
-
-  const workoutDates = new Set(allWorkoutLogs.map((log) => {
-    const selectedDate = typeof log.date === "string" ? log.date.trim() : "";
-    return selectedDate || formatInTimezone(log.createdAt, timeZone);
-  }));
-  const day = new Date(`${todayStr}T00:00:00Z`);
-  if (!workoutDates.has(todayStr)) day.setUTCDate(day.getUTCDate() - 1);
-  let streak = 0;
-  while (workoutDates.has(day.toISOString().slice(0, 10))) {
-    streak++;
-    day.setUTCDate(day.getUTCDate() - 1);
+    bmiHistory = [await ensureBmiBaseline(profile)];
   }
 
   const { totalMl: totalWaterMl, targetAmount: targetWaterMl } = waterToday;
@@ -145,7 +134,7 @@ export const GET = withHandler(
     const timeZone = getUserTimezone(req);
 
     const version = await getDashboardVersion(userId);
-    const cacheKey = `dashboard:${userId}:v${version}:${timeZone}`;
+    const cacheKey = `dashboard:${userId}:v${version}:${timeZone}:${formatInTimezone(new Date(), timeZone)}`;
 
     const { data: dashboardData } = await getCachedOrFetch(
       cacheKey,

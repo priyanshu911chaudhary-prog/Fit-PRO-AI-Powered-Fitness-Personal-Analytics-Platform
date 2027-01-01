@@ -1,3 +1,5 @@
+// Validate the runtime configuration before applying any catalog changes.
+import "../src/lib/env";
 import mongoose from "mongoose";
 import { invalidateCatalogCache } from "../src/lib/cache/redis-cache";
 import { catalogExercises } from "../src/lib/catalog/exercise-catalog-data";

@@ -71,7 +71,7 @@ export function AuthLoginForm({
             name="password"
             type={showPassword ? "text" : "password"}
             placeholder="••••••••"
-            className="pl-9 pr-9 bg-background/50 text-sm focus-visible:ring-emerald-500/30 focus-visible:border-emerald-500/50"
+            className="pl-9 pr-12 bg-background/50 text-sm focus-visible:ring-emerald-500/30 focus-visible:border-emerald-500/50"
             value={password}
             onChange={(e) => onPasswordChange(e.target.value)}
             autoComplete="current-password"
@@ -81,7 +81,7 @@ export function AuthLoginForm({
             type="button"
             data-testid="toggle-password-btn"
             onClick={onToggleShowPassword}
-            className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            className="absolute right-0 top-0 grid size-10 place-items-center rounded-md focus-visible:outline-2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             aria-label={showPassword ? "Hide password" : "Show password"}
           >
             {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}

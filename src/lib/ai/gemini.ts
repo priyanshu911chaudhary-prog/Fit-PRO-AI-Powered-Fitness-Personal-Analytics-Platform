@@ -7,46 +7,46 @@ import { calculateItemNutrients } from "@/lib/nutrition-engine";
 import { getGenAIClient, withGeminiFallback } from "./client";
 
 export const aiWorkoutPlanSchema = z.object({
-  planName: z.string().min(1),
+  planName: z.string().trim().min(1).max(120),
   schedule: z
     .array(
       z.object({
-        day: z.string().min(1),
+        day: z.string().trim().min(1).max(120),
         exercises: z
           .array(
             z.object({
-              name: z.string().min(1),
-              sets: z.coerce.number().min(1).max(20),
-              reps: z.coerce.number().min(1).max(100),
+              name: z.string().trim().min(1).max(120),
+              sets: z.number().int().min(1).max(20),
+              reps: z.number().int().min(1).max(100),
             })
           )
-          .min(1),
+          .min(1).max(12),
       })
     )
-    .min(1),
+    .min(1).max(7),
 });
 
 export const aiMealPlanSchema = z.object({
-  planName: z.string().min(1),
+  planName: z.string().trim().min(1).max(120),
   schedule: z
     .array(
       z.object({
-        day: z.string().min(1),
+        day: z.string().trim().min(1).max(120),
         meals: z
           .array(
             z.object({
-              name: z.string().min(1),
-              servingSize: z.string().default("1 serving"),
-              calories: z.coerce.number().min(0).max(3000),
-              protein: z.coerce.number().min(0).max(200),
-              carbs: z.coerce.number().min(0).max(300),
-              fat: z.coerce.number().min(0).max(150),
+              name: z.string().trim().min(1).max(120),
+              servingSize: z.string().trim().min(1).max(120).default("1 serving"),
+              calories: z.number().min(0).max(3000),
+              protein: z.number().min(0).max(200),
+              carbs: z.number().min(0).max(300),
+              fat: z.number().min(0).max(150),
             })
           )
-          .min(1),
+          .min(1).max(12),
       })
     )
-    .min(1),
+    .min(1).max(7),
 });
 
 export type AIWorkoutPlanOutput = z.infer<typeof aiWorkoutPlanSchema>;
@@ -57,7 +57,18 @@ export interface AIChatMessage {
   content: string;
 }
 
+export interface JournalTotals {
+  workouts: number;
+  minutes: number;
+  meals: number;
+  calories: number;
+  protein: number;
+  drinks: number;
+  ml: number;
+}
+
 export interface AICoachContext {
+  analytics?: JournalTotals;
   profile?: {
     fitnessGoal?: string;
     dietaryPreference?: string;
@@ -127,6 +138,7 @@ async function generateSelection<Selection, Plan>(
         abortSignal,
       },
     });
+    if (answer.candidates?.[0]?.finishReason && answer.candidates[0].finishReason !== "STOP") throw new Error("Incomplete plan");
     return JSON.stringify(assemble(schema.parse(JSON.parse(answer.text || ""))));
   });
 }

@@ -32,6 +32,13 @@ describe("Redis Cache Utility (Unit Tests)", () => {
     }
   });
 
+  it("releases a failed singleflight even if the loader throws synchronously", async () => {
+    const key = "cache:sync:" + crypto.randomUUID();
+    testKeys.push(key);
+    await expect(getCachedOrFetch(key, 30, () => { throw Error("offline"); })).rejects.toThrow("offline");
+    await expect(getCachedOrFetch(key, 30, async () => 1)).resolves.toMatchObject({ data: 1 });
+  });
+
   it("cold cache executes loader and caches the result", async () => {
     const key = `test:cache:cold:${Date.now()}`;
     testKeys.push(key);

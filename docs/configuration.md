@@ -6,36 +6,38 @@ This document details the configuration parameters, environment variables, secur
 
 ## 1. Environment Variable Reference
 
-All runtime environment variables are validated at server startup by `src/lib/env.ts` using Zod.
+The production catalog bootstrap imports [runtime validation](../src/lib/env.ts) before connecting to MongoDB. Set APP_URL explicitly to the public HTTPS origin with no path, query, fragment or credentials. Loopback HTTP is allowed for local containers. Use distinct access and refresh secrets, and replace example values before starting a production image. Keep existing valid signing and encryption keys stable during the upgrade. A missing or placeholder Mailtrap token blocks startup when Mailtrap is selected. The Next.js production build can run without runtime secrets.
 
 | Variable | Required in Production | Default (Dev / Test) | Consumer(s) | Description |
 |---|:---:|---|---|---|
 | `NODE_ENV` | **Yes** | `development` | Core runtime, next.js, providers | Controls optimization, cookie security (`secure: true`), and failsafe AI provider guards. Allowed values: `development`, `test`, `production`. |
-| `APP_URL` | **Yes** | `http://localhost:3000` | Redirects, cookies, emails | Base canonical URL for OAuth callbacks, email links, and redirect validation. |
+| `APP_URL` | **Yes** | `http://localhost:3000` | Redirects, cookies, emails | Exact public origin for CSRF checks, OAuth callbacks, email links and redirect validation. |
+| `TRUSTED_PROXY_HOPS` | No | `0` | Rate limiting | Count verified proxy hops from the right of X-Forwarded-For. Enable only behind isolated, trusted ingress. Otherwise clients share a fallback bucket. See [session operations](engineering/authentication.md). |
 | `MONGODB_URI` | **Yes** | `mongodb://127.0.0.1:27017/fit-pro` | `src/lib/db.ts`, Mongoose models | MongoDB connection string for the application database. |
 | `MONGODB_URI_TEST` | **No** (Req in Tests) | — | `tests/helpers/db-guard.ts` | Dedicated test database URI. Refuses to run tests if missing or if the database name does not contain `test`. |
 | `REDIS_URL` | **Yes** | `redis://127.0.0.1:6379` | `src/lib/redis/client.ts`, `src/lib/queues/connection.ts` | Redis-compatible service for caching, rate limiting, and BullMQ. Cache reads can fall back to MongoDB; rate-limit behavior depends on the route. Sensitive auth and email-send limits fail closed with a temporary service error if Redis is unavailable. |
-| `ACCESS_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing stateless HS256 access JWTs. |
+| `DASHBOARD_CACHE_TTL_SECONDS` | No | `30` | `src/app/api/dashboard/stats/route.ts` | Whole seconds from 1 to 300. Other values use 30. Dashboard cache entries also vary by local date, user, version and timezone. See [queue operations](engineering/queues.md). |
+| `ACCESS_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing HS256 access JWTs checked against account and session state. |
 | `ACCESS_TOKEN_EXPIRATION` | No | `15m` | `src/lib/auth/jwt.ts` | Lifetime for access tokens (e.g. `15m`, `1h`). |
 | `REFRESH_TOKEN_SECRET` | **Yes** | — (min 16 chars, 32+ recommended) | `src/lib/auth/jwt.ts` | Cryptographic secret for signing HS256 refresh JWTs. |
 | `REFRESH_TOKEN_EXPIRATION` | No | `7d` | `src/lib/auth/jwt.ts` | Lifetime for refresh tokens (e.g. `7d`, `30d`). |
 | `GEMINI_API_KEY` | **Yes** (Prod AI) | `""` | `src/lib/ai/client.ts` | Server key for live Gemini features. |
 | `GEMINI_MODEL` | No | `gemini-3.8-flash` | `src/lib/ai/client.ts` | Primary generation model. |
 | `GEMINI_FALLBACK_MODEL` | No | `gemini-3.5-flash-lite` | `src/lib/ai/client.ts` | Secondary generation model. |
-| `AI_VECTOR_SEARCH` | No | `false` | `src/lib/ai/retrieval.ts` | Enables Atlas Vector Search for coach references after running `npm run ai:index`. |
+| `AI_VECTOR_SEARCH` | No | `false` | `src/lib/ai/retrieval.ts` | Enables Atlas Vector Search for coach references after indexing and passing [vector-only verification](ai-coach.md#optional-vector-search). |
 | `GOOGLE_CLIENT_ID` | Optional | — | `src/app/api/auth/google/route.ts` | OAuth 2.0 Client ID for Google Single Sign-On. |
 | `GOOGLE_CLIENT_SECRET` | Optional | — | `src/app/api/auth/google/callback/route.ts` | OAuth 2.0 Client Secret for Google Single Sign-On. |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Optional | — | Frontend Google One Tap login | Client-side Google OAuth client identifier. |
 | `MICROSOFT_CLIENT_ID` | Optional | — | `src/app/api/auth/microsoft/route.ts` | Application (Client) ID for Microsoft Entra ID SSO. |
 | `MICROSOFT_CLIENT_SECRET` | Optional | — | `src/app/api/auth/microsoft/callback/route.ts` | Client secret for Microsoft Entra ID SSO. |
 | `EMAIL_PROVIDER` | **Yes** | `mock` | `src/lib/email/index.ts` | Email transport. In dev/test: defaults to `mock`. In production: `mailtrap` is required. |
-| `MAILTRAP_API_TOKEN` | Required if `EMAIL_PROVIDER=mailtrap` | — | `src/lib/email/mailtrap.ts` | Mailtrap HTTPS API Token (Transactional stream). |
+| `MAILTRAP_API_TOKEN` | Required if `EMAIL_PROVIDER=mailtrap` | — | `src/lib/email/index.ts` | Mailtrap HTTPS API Token (Transactional stream). |
 | `EMAIL_FROM` | No | `Fit-PRO <hello@fit-pro.publicvm.com>` | `src/lib/email/mailtrap.ts` | Verified sender address for outbound transactional emails. |
 | `EMAIL_PAYLOAD_SECRET` | No | Defaults to `ACCESS_TOKEN_SECRET` | `src/lib/email/crypto.ts` | 32-character secret for encrypting outbox tokens/links at rest in MongoDB. |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Optional | — | Browser PushManager | VAPID public key. Set with the matching private key to enable browser push. |
 | `VAPID_PRIVATE_KEY` | Optional | — | `src/workers/processors/notification.processor.ts` | VAPID private key. Set with the matching public key to enable browser push. |
 | `VAPID_SUBJECT` | No | `mailto:support@fitpro.local` | `src/workers/processors/notification.processor.ts` | VAPID contact URI (email or HTTPS URL). |
-| `ADMIN_API_KEY` | Optional | — | `src/app/api/admin/queues/route.ts` | Shared machine-to-machine header key (`x-admin-key`) for queue monitoring without user session. |
+| `ADMIN_API_KEY` | Optional | — | `src/app/api/admin/queues/route.ts` | Optional minimum 16-character machine-to-machine header key (`x-admin-key`) for queue monitoring without user session. |
 
 ---
 
@@ -112,4 +114,8 @@ Fit-PRO uses two distinct MongoDB databases to ensure complete test safety:
 | Redis connection warning in logs | Redis-compatible service is stopped or `REDIS_URL` is incorrect. | Check the service and URL. Cache operations can fall back to MongoDB; sensitive rate-limited routes return a temporary error until Redis is available. |
 | BullMQ worker does not process jobs | Worker process not started or Redis unavailable. | Run `npm run worker` in a dedicated process alongside `npm run dev`. |
 | Playwright E2E port conflict | Existing process listening on port 3100. | Free port 3100 and run `npm run test:e2e`. |
+
+## Operations
+
+`LOG_LEVEL` sets the Pino level. Production defaults to info and development defaults to debug. Raising it to warn suppresses normal timing and cache events. Tests may use silent. No new credentials or telemetry provider are required. See the [operations guide](operations.md) for log fields and probe behavior.
 

@@ -8,6 +8,17 @@ permissions:
   contents: read
 
 jobs:
+  image:
+    name: Check production image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test the non-root runtime
+        run: |
+          docker build -t fitpro:ci .
+          docker run --rm -i --network none fitpro:ci node - < tests/release/image-smoke.cjs
+
   validate:
     name: Validate application
     runs-on: ubuntu-24.04
@@ -46,6 +57,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit locked production and development dependencies
+        run: npm audit --audit-level=low
+
       - name: Run ESLint
         run: npm run lint
 
@@ -64,6 +78,24 @@ jobs:
           GEMINI_API_KEY: ""
           REDIS_URL: redis://127.0.0.1:6379
           EMAIL_PROVIDER: mock
+
+      - name: Run isolated offline benchmarks
+        run: |
+          mkdir -p coverage
+          npx vitest run tests/bench
+        env:
+          NODE_ENV: test
+          APP_URL: http://localhost:3000
+          MONGODB_URI: mongodb://127.0.0.1:27017/fit-PRO-bench-test
+          MONGODB_URI_TEST: mongodb://127.0.0.1:27017/fit-PRO-bench-test
+          REDIS_URL: redis://127.0.0.1:6379/9
+          ACCESS_TOKEN_SECRET: ci_bench_access_token_only_for_tests
+          REFRESH_TOKEN_SECRET: ci_bench_refresh_token_only_for_tests
+          GEMINI_API_KEY: ""
+          AI_PROVIDER_MOCK: "true"
+          AI_VECTOR_SEARCH: "false"
+          EMAIL_PROVIDER: mock
+          LOG_LEVEL: silent
 
       - name: Build application and worker
         run: npm run build

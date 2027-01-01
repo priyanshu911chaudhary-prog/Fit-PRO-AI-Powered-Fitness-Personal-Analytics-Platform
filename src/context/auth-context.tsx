@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { afterLogin } from "@/lib/auth/redirect";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const router = useRouter();
+  const cache = useQueryClient();
 
   const refreshUser = useCallback(async () => {
     try {
@@ -128,12 +130,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await apiClient("/api/auth/logout", { method: "POST" });
     } catch {
-      // Ignore errors on logout
-    } finally {
-      setUser(null);
-      toast.success("Logged out successfully");
-      router.push("/login");
+      toast.error("Could not sign out. Please try again.");
+      return;
     }
+    cache.clear();
+    setUser(null);
+    toast.success("Logged out successfully");
+    router.push("/login");
   };
 
   return (

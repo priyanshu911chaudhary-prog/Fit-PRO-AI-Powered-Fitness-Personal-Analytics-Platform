@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { checkRateLimit } from "@/lib/api/rate-limit";
 import { ApiError } from "@/lib/api/api-error";
@@ -100,7 +101,7 @@ describe("API Tests -> Distributed Rate Limiting (Redis Backend)", () => {
 
   it("proves IP rotation spoofing cannot bypass identifier rate limit", async () => {
     const targetEmail = `rate_target_${Date.now()}@fitpro.dev`;
-    const key = `rate-limit:auth:login:email:${targetEmail}`;
+    const key = `rate-limit:auth:login:email:${createHash("sha256").update(targetEmail).digest("hex")}`;
     createdTestKeys.push(key);
 
     const spoofedIps = ["10.0.0.1", "172.16.0.42", "192.168.1.99"];
@@ -118,6 +119,9 @@ describe("API Tests -> Distributed Rate Limiting (Redis Backend)", () => {
       });
       expect(res.allowed).toBe(true);
     }
+
+    expect(await getRedisClient().get(key)).toBe("2");
+    expect(await getRedisClient().exists("rate-limit:auth:login:email:" + targetEmail)).toBe(0);
 
     // 3rd attempt with new IP must still be blocked by email identifier limit
     const thirdReq = new Request("http://localhost:3000/api/auth/login", {

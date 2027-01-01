@@ -1,3 +1,5 @@
+import { publishHeartbeat } from "@/lib/queues/heartbeat";
+import { closeRedisConnection } from "@/lib/redis/client";
 import { Worker, type ConnectionOptions } from "bullmq";
 import mongoose from "mongoose";
 import { QUEUE_NAMES } from "@/lib/queues/definitions";
@@ -17,7 +19,7 @@ export interface RunningWorkers {
   shutdown: () => Promise<void>;
 }
 
-let isShuttingDown = false;
+
 
 /**
  * Initializes and starts all BullMQ workers and schedulers.
@@ -29,24 +31,25 @@ export async function startWorkers(): Promise<RunningWorkers> {
   await connectDB();
   logger.info("MongoDB connected for background workers");
 
+  const connections = Array.from({ length: 3 }, () => createBullMQConnection());
   // 2. Initialize email worker
   const emailConcurrency = Number(process.env.EMAIL_WORKER_CONCURRENCY) || 5;
   const emailWorker = new Worker(QUEUE_NAMES.EMAIL, emailProcessor, {
-    connection: createBullMQConnection() as unknown as ConnectionOptions,
+    connection: connections[0] as unknown as ConnectionOptions,
     concurrency: emailConcurrency,
   });
 
   // 3. Initialize leaderboard worker
   const leaderboardConcurrency = Number(process.env.LEADERBOARD_WORKER_CONCURRENCY) || 3;
   const leaderboardWorker = new Worker(QUEUE_NAMES.LEADERBOARD, leaderboardProcessor, {
-    connection: createBullMQConnection() as unknown as ConnectionOptions,
+    connection: connections[1] as unknown as ConnectionOptions,
     concurrency: leaderboardConcurrency,
   });
 
   // 4. Initialize notification worker
   const notificationConcurrency = Number(process.env.NOTIFICATION_WORKER_CONCURRENCY) || 3;
   const notificationWorker = new Worker(QUEUE_NAMES.NOTIFICATIONS, notificationProcessor, {
-    connection: createBullMQConnection() as unknown as ConnectionOptions,
+    connection: connections[2] as unknown as ConnectionOptions,
     concurrency: notificationConcurrency,
   });
 
@@ -58,6 +61,8 @@ export async function startWorkers(): Promise<RunningWorkers> {
       jobId: job.id,
       jobName: job.name,
       attemptsMade: job.attemptsMade,
+      waitMs: job.processedOn == null ? undefined : job.processedOn - job.timestamp,
+      processingMs: job.processedOn == null ? undefined : Date.now() - job.processedOn,
     });
   });
 
@@ -87,6 +92,8 @@ export async function startWorkers(): Promise<RunningWorkers> {
       jobId: job.id,
       jobName: job.name,
       attemptsMade: job.attemptsMade,
+      waitMs: job.processedOn == null ? undefined : job.processedOn - job.timestamp,
+      processingMs: job.processedOn == null ? undefined : Date.now() - job.processedOn,
     });
   });
 
@@ -116,6 +123,8 @@ export async function startWorkers(): Promise<RunningWorkers> {
       jobId: job.id,
       jobName: job.name,
       attemptsMade: job.attemptsMade,
+      waitMs: job.processedOn == null ? undefined : job.processedOn - job.timestamp,
+      processingMs: job.processedOn == null ? undefined : Date.now() - job.processedOn,
     });
   });
 
@@ -162,9 +171,20 @@ export async function startWorkers(): Promise<RunningWorkers> {
     notificationConcurrency,
   });
 
-  const shutdown = async () => {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
+  const pulse = async () => {
+    if (mongoose.connection.readyState === 1 && connections.every(c => c.status === "ready") &&
+        [emailWorker, leaderboardWorker, notificationWorker].every(worker => worker.isRunning())) {
+      await publishHeartbeat();
+    }
+  };
+  await pulse();
+  const heartbeat = setInterval(() => void pulse(), 10_000);
+  heartbeat.unref();
+
+  let closing: Promise<void> | undefined;
+  const shutdown = () => closing ??= drain();
+  async function drain() {
+    clearInterval(heartbeat);
     logger.info("Graceful worker shutdown initiated...");
 
     const shutdownTimeout = setTimeout(() => {
@@ -178,7 +198,9 @@ export async function startWorkers(): Promise<RunningWorkers> {
         leaderboardWorker.close(),
         notificationWorker.close(),
       ]);
+      for (const connection of connections) connection.disconnect();
       await closeQueueConnections();
+      await closeRedisConnection();
       await mongoose.disconnect();
       clearTimeout(shutdownTimeout);
       logger.info("Background workers shut down cleanly");
@@ -187,8 +209,9 @@ export async function startWorkers(): Promise<RunningWorkers> {
       logger.error("Error during worker shutdown", {
         error: err instanceof Error ? err.message : "Unknown error",
       });
+      throw err;
     }
-  };
+  }
 
   return { emailWorker, leaderboardWorker, notificationWorker, shutdown };
 }
@@ -202,15 +225,9 @@ if (
 ) {
   startWorkers()
     .then(({ shutdown }) => {
-      process.on("SIGINT", async () => {
-        await shutdown();
-        process.exit(0);
-      });
-
-      process.on("SIGTERM", async () => {
-        await shutdown();
-        process.exit(0);
-      });
+      const stop = () => shutdown().then(() => process.exit(0), () => process.exit(1));
+      process.on("SIGINT", stop);
+      process.on("SIGTERM", stop);
     })
     .catch((err) => {
       logger.error("Fatal error starting background workers", {

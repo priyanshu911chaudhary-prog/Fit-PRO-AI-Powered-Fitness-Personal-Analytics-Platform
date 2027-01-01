@@ -22,7 +22,7 @@ export function getSafeRedirectUrl(target: string | null | undefined, reqUrl: st
     const base = new URL(reqUrl);
 
     // Strict origin and protocol comparison
-    if (candidate.origin !== base.origin) {
+    if (candidate.origin !== base.origin || candidate.pathname.startsWith("//")) {
       return defaultFallback;
     }
 

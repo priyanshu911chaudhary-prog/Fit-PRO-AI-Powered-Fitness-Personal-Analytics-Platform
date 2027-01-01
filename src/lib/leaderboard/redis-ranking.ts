@@ -1,4 +1,4 @@
-import { getRedisClient } from "@/lib/redis/client";
+import { ensureRedisConnected, getRedisClient } from "@/lib/redis/client";
 import { WeeklyLeaderboardEntry } from "@/models/weeklyLeaderboardEntry";
 import { LeaderboardParticipantRank } from "./types";
 import { logger } from "@/lib/logger";
@@ -43,46 +43,37 @@ export function assignCompetitionRanks<
   return ranked;
 }
 
-/**
- * Updates or sets a participant's score in the Redis sorted set.
- */
-export async function updateRedisLeaderboardScore(
-  weekStart: string,
-  userId: string,
-  scoreBasisPoints: number
-): Promise<void> {
+// Serialize score, expiry and revision together. Retain revision tombstones
+// after removals so delayed lower revisions cannot resurrect an old score.
+async function project(week: string, member: string, score: number | null, revision?: number) {
   const redis = getRedisClient();
-  const key = getLeaderboardRedisKey(weekStart);
-
-  try {
-    await redis.zadd(key, scoreBasisPoints, userId);
-    await redis.expire(key, LEADERBOARD_REDIS_TTL);
-  } catch (error) {
-    logger.warn(
-      "Failed to update Redis leaderboard ranking (will rely on MongoDB)",
-      { weekStart, userId, error: (error as Error).message }
-    );
-  }
+  if (!await ensureRedisConnected(redis)) throw new Error("Ranking store unavailable");
+  const key = getLeaderboardRedisKey(week);
+  await redis.eval(`
+    if redis.call("EXISTS", KEYS[3]) == 1 then return redis.error_reply("Ranking rebuild active") end
+    local previous = tonumber(redis.call("HGET", KEYS[2], ARGV[1]) or "0")
+    if ARGV[3] ~= "" and previous > tonumber(ARGV[3]) then return 0 end
+    if ARGV[2] == "" then
+      redis.call("ZREM", KEYS[1], ARGV[1])
+    else
+      redis.call("ZADD", KEYS[1], ARGV[2], ARGV[1])
+      redis.call("EXPIRE", KEYS[1], ARGV[4])
+    end
+    if ARGV[3] ~= "" then
+      redis.call("HSET", KEYS[2], ARGV[1], ARGV[3])
+      redis.call("EXPIRE", KEYS[2], ARGV[4])
+    end
+    return 1
+  `, 3, key, key + ":revisions", "lock:leaderboard:reconcile:" + week,
+    member, score ?? "", revision ?? "", LEADERBOARD_REDIS_TTL);
 }
 
-/**
- * Removes a participant from the active Redis sorted set (e.g. opt-out or ineligible).
- */
-export async function removeRedisLeaderboardParticipant(
-  weekStart: string,
-  userId: string
-): Promise<void> {
-  const redis = getRedisClient();
-  const key = getLeaderboardRedisKey(weekStart);
+export function updateRedisLeaderboardScore(week: string, member: string, score: number, revision?: number) {
+  return project(week, member, score, revision);
+}
 
-  try {
-    await redis.zrem(key, userId);
-  } catch (error) {
-    logger.warn(
-      "Failed to remove participant from Redis leaderboard",
-      { weekStart, userId, error: (error as Error).message }
-    );
-  }
+export function removeRedisLeaderboardParticipant(week: string, member: string, revision?: number) {
+  return project(week, member, null, revision);
 }
 
 /**
@@ -94,65 +85,38 @@ export async function rebuildRedisLeaderboard(weekStart: string): Promise<number
   const redis = getRedisClient();
   const key = getLeaderboardRedisKey(weekStart);
   const lockKey = `lock:leaderboard:reconcile:${weekStart}`;
-  const tempKey = `${key}:reconcile:${Date.now()}`;
-
-  // Acquire concurrency lock (30s TTL) to prevent conflicting parallel rebuilds
-  let acquiredLock = false;
+  const owner = crypto.randomUUID();
+  const tempKey = key + ":reconcile:" + owner;
+  if (!await ensureRedisConnected(redis)) throw new Error("Ranking store unavailable");
+  if (!await redis.set(lockKey, owner, "PX", 30000, "NX")) return 0;
   try {
-    const lockResult = await redis.set(lockKey, "locked", "PX", 30000, "NX");
-    if (!lockResult) {
-      logger.warn("Reconciliation skipped: another rebuild is already in progress", { weekStart });
-      return 0;
-    }
-    acquiredLock = true;
-  } catch (err) {
-    // If Redis lock fails, proceed with caution or log warning
-    logger.warn("Could not acquire reconciliation lock; proceeding with fallback", {
-      weekStart,
-      error: (err as Error).message,
-    });
-  }
-
-  try {
-    const eligibleEntries = await WeeklyLeaderboardEntry.find({
-      weekStart,
-      isEligible: true,
-    }).select("user scoreBasisPoints");
-
-    if (eligibleEntries.length === 0) {
-      try {
-        await redis.del(key);
-      } catch {
-        // safe fallback
+    const rows = await WeeklyLeaderboardEntry.find({ weekStart }).select("user scoreBasisPoints isEligible +revision").lean();
+    const pipeline = redis.pipeline();
+    let count = 0;
+    for (const row of rows) {
+      if (row.isEligible) {
+        pipeline.zadd(tempKey, row.scoreBasisPoints, String(row.user));
+        count++;
       }
-      return 0;
+      pipeline.hset(tempKey + ":revisions", String(row.user), row.revision ?? 0);
     }
-
-    try {
-      // Rebuild into temporary key first to ensure atomic replacement
-      const pipeline = redis.pipeline();
-      for (const entry of eligibleEntries) {
-        pipeline.zadd(tempKey, entry.scoreBasisPoints, entry.user.toString());
-      }
-      pipeline.expire(tempKey, LEADERBOARD_REDIS_TTL);
-      await pipeline.exec();
-
-      // Atomically replace the active key
-      await redis.rename(tempKey, key);
-      return eligibleEntries.length;
-    } catch (error) {
-      // Clean up temp key on error if possible
-      await redis.del(tempKey).catch(() => {});
-      logger.warn(
-        "Failed to rebuild Redis leaderboard; serving from MongoDB",
-        { weekStart, error: (error as Error).message }
-      );
-      return eligibleEntries.length;
-    }
+    pipeline.expire(tempKey, LEADERBOARD_REDIS_TTL);
+    pipeline.expire(tempKey + ":revisions", LEADERBOARD_REDIS_TTL);
+    const replies = await pipeline.exec();
+    if (!replies || replies.some(([error]) => error)) throw new Error("Incomplete ranking rebuild");
+    await redis.eval(`
+      if redis.call("GET", KEYS[1]) ~= ARGV[1] then return redis.error_reply("Rebuild lock expired") end
+      for i = 2, 3 do
+        if redis.call("EXISTS", KEYS[i]) == 1 then redis.call("RENAME", KEYS[i], KEYS[i+2])
+        else redis.call("DEL", KEYS[i+2]) end
+      end
+      return 1
+    `, 5, lockKey, tempKey, tempKey + ":revisions", key, key + ":revisions", owner);
+    return count;
   } finally {
-    if (acquiredLock) {
-      await redis.del(lockKey).catch(() => {});
-    }
+    await redis.del(tempKey, tempKey + ":revisions").catch(() => {});
+    await redis.eval("if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end",
+      1, lockKey, owner).catch(() => {});
   }
 }
 
@@ -282,6 +246,10 @@ export async function getLeaderboardRankings(
   }).select("user displayNameSnapshot scoreBasisPoints displayScore");
 
   const entryMap = new Map(entries.map((e) => [e.user.toString(), e]));
+
+  if (userScores.some(u => entryMap.get(u.userId)?.scoreBasisPoints !== u.score)) {
+    return getLeaderboardRankingsFromMongo(weekStart, limit, offset);
+  }
 
   const enriched = userScores.map((u) => {
     const doc = entryMap.get(u.userId);

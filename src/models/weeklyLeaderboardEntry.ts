@@ -20,6 +20,7 @@ export interface IWeeklyLeaderboardEntry extends Document {
   };
   displayNameSnapshot: string;
   scoringVersion: number;
+  revision?: number;
   isFinalized: boolean;
   computedAt: Date;
   finalizedAt?: Date;
@@ -103,6 +104,7 @@ const weeklyLeaderboardEntrySchema = new Schema<IWeeklyLeaderboardEntry>(
       type: String,
       default: "Athlete",
     },
+    revision: { type: Number, select: false },
     scoringVersion: {
       type: Number,
       default: 1,

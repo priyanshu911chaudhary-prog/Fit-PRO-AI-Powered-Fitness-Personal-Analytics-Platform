@@ -8,6 +8,7 @@ export interface INotificationClaim {
   localDate: string; // YYYY-MM-DD
   claimType: NotificationClaimType;
   slotNumber: number;
+  achievementKey?: string;
   notification?: mongoose.Types.ObjectId;
   createdAt: Date;
 }
@@ -35,6 +36,7 @@ const notificationClaimSchema = new Schema<INotificationClaim>(
       required: true,
       index: true,
     },
+    achievementKey: String,
     slotNumber: {
       type: Number,
       required: true,
@@ -73,6 +75,7 @@ export async function claimNotificationSlot(params: {
   claimType: NotificationClaimType;
   maxSlots: number;
   notificationId?: string;
+  achievementKey?: string;
 }): Promise<{ claimed: boolean; slotNumber?: number }> {
   const { userId, localDate, claimType, maxSlots, notificationId } = params;
 
@@ -86,6 +89,7 @@ export async function claimNotificationSlot(params: {
         localDate,
         claimType,
         slotNumber: slot,
+        achievementKey: params.achievementKey,
         notification: notificationId ? new mongoose.Types.ObjectId(notificationId) : undefined,
       });
 
@@ -94,6 +98,9 @@ export async function claimNotificationSlot(params: {
       const mongoError = err as { code?: number };
       if (mongoError?.code === 11000) {
         // Slot already exists. Check if it was claimed by the same notification (idempotency)
+        if (params.achievementKey && await NotificationClaim.exists({
+          _id: claimId, achievementKey: params.achievementKey,
+        })) return { claimed: true, slotNumber: slot };
         if (notificationId) {
           const existing = await NotificationClaim.findById(claimId);
           if (existing?.notification?.toString() === notificationId) {

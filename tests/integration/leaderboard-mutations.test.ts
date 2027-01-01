@@ -1,4 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { getLeaderboardQueue, getNotificationQueue } from "@/lib/queues/jobs";
+import { recalculateUserWeeklyScore } from "@/lib/leaderboard/recomputation";
+import { notificationProcessor } from "@/workers/processors/notification.processor";
+import { NOTIFICATION_JOBS } from "@/lib/queues/definitions";
+import type { Job } from "bullmq";
 import mongoose from "mongoose";
 import { NextRequest } from "next/server";
 import { User } from "@/models/user";
@@ -13,7 +18,7 @@ import { LeaderboardOutbox } from "@/models/leaderboardOutbox";
 import { signAccessToken } from "@/lib/auth/jwt";
 import { getRedisClient, ensureRedisConnected } from "@/lib/redis/client";
 import { getCompetitionWeek, formatCompetitionDate } from "@/lib/leaderboard/calendar";
-import { getUserLeaderboardRank } from "@/lib/leaderboard/redis-ranking";
+import { getUserLeaderboardRank, updateRedisLeaderboardScore, removeRedisLeaderboardParticipant } from "@/lib/leaderboard/redis-ranking";
 import { processLeaderboardOutbox } from "@/lib/leaderboard/recomputation";
 
 import { POST as createWorkoutHandler } from "@/app/api/workout/route";
@@ -90,7 +95,8 @@ describe("Leaderboard Mutation Triggers & Outbox Resilience (Part D & Part G)", 
     await WeeklyLeaderboardEntry.deleteMany({ user: user.id });
     await LeaderboardOutbox.deleteMany({});
     if (redis) {
-      await redis.del(`leaderboard:weekly:${currentWeek.weekStart}`);
+      const key = `leaderboard:weekly:${currentWeek.weekStart}`;
+      await redis.del(key, key + ":revisions");
     }
   });
 
@@ -105,8 +111,123 @@ describe("Leaderboard Mutation Triggers & Outbox Resilience (Part D & Part G)", 
     await FoodItem.deleteOne({ _id: testFoodId });
     await User.deleteOne({ _id: user.id });
     if (redis) {
-      await redis.del(`leaderboard:weekly:${currentWeek.weekStart}`);
+      const key = `leaderboard:weekly:${currentWeek.weekStart}`;
+      await redis.del(key, key + ":revisions");
     }
+  });
+
+  it("does not resurrect a removed member when old projections arrive late", async () => {
+    const week = currentWeek.weekStart;
+    const key = "leaderboard:weekly:" + week;
+    await Promise.all([updateRedisLeaderboardScore(week, user.id, 2000, 2),
+      updateRedisLeaderboardScore(week, user.id, 3100, 3)]);
+    await updateRedisLeaderboardScore(week, user.id, 1000, 1);
+    expect(await redis.zscore(key, user.id)).toBe("3100");
+    await removeRedisLeaderboardParticipant(week, user.id, 4);
+    await updateRedisLeaderboardScore(week, user.id, 3100, 3);
+    expect(await redis.zscore(key, user.id)).toBeNull();
+    await redis.del(key + ":revisions");
+  });
+
+  it("retains work and avoids a blocked producer while Redis is unreachable", async () => {
+    const { default: Redis } = await import("ioredis");
+    const offline = new Redis("redis://127.0.0.1:1", {
+      lazyConnect: true, enableOfflineQueue: false, retryStrategy: () => null, connectTimeout: 500,
+    });
+    offline.on("error", () => {});
+    const add = vi.spyOn(getNotificationQueue(), "add");
+    const original = global.__fitpro_redis_client__;
+    global.__fitpro_redis_client__ = offline;
+    try {
+      const response = await createWaterHandler(waterRequest(), {});
+      expect(response.status).toBe(201);
+      const log = await WaterLog.collection.findOne({ user: new mongoose.Types.ObjectId(user.id) });
+      expect(log?.activityEvent.scorePending).toBe(true);
+      expect(add).not.toHaveBeenCalled();
+    } finally {
+      offline.disconnect();
+      global.__fitpro_redis_client__ = original;
+      add.mockRestore();
+    }
+    await WaterLog.collection.updateOne({ user: new mongoose.Types.ObjectId(user.id) },
+      { $set: { "activityEvent.due": new Date(0) } });
+    await notificationProcessor({ name: NOTIFICATION_JOBS.RECONCILE_OUTBOX, data: {} } as Job);
+    const saved = await WaterLog.collection.findOne({ user: new mongoose.Types.ObjectId(user.id) });
+    expect(saved?.amountMl).toBe(350);
+    expect(saved).not.toHaveProperty("activityEvent");
+  });
+
+  it("scores projected legacy workouts by duration, completion and exercise presence", async () => {
+    const owner = new mongoose.Types.ObjectId(user.id);
+    const base = { user: owner, date: mondayDate, totalDuration: 30, createdAt: new Date(),
+      exercises: [{ exerciseId: new mongoose.Types.ObjectId(testExerciseId) }] };
+    await WorkoutLog.collection.insertMany([
+      base,
+      { ...base, completionPercentage: 69 },
+      { ...base, totalDuration: 14 },
+      { ...base, exercises: [] },
+    ]);
+    await recalculateUserWeeklyScore(user.id);
+    const row = await WeeklyLeaderboardEntry.findOne({ user: owner, weekStart: currentWeek.weekStart });
+    expect(row?.qualifyingWorkoutsCount).toBe(1);
+    expect(row?.trackedDaysCount).toBe(1);
+  });
+
+  const waterRequest = () => new NextRequest("http://localhost:3000/api/water", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + user.token, "Content-Type": "application/json" },
+    body: JSON.stringify({ amountMl: 350 }),
+  });
+
+  it("keeps an atomic event on enqueue failure and never returns it to the client", async () => {
+    const add = vi.spyOn(getNotificationQueue(), "add").mockRejectedValue(new Error("Redis offline"));
+    try {
+      const response = await createWaterHandler(waterRequest(), {});
+      expect(response.status).toBe(201);
+      const { data } = await response.json();
+      expect(data).not.toHaveProperty("activityEvent");
+      const stored = await WaterLog.collection.findOne({ _id: new mongoose.Types.ObjectId(data._id) });
+      expect(stored?.activityEvent).toMatchObject({ attempts: 0, scorePending: false });
+      expect(await WaterLog.findById(data._id).lean()).not.toHaveProperty("activityEvent");
+    } finally {
+      add.mockRestore();
+    }
+  });
+
+  it("does not enqueue a second score computation after a successful write", async () => {
+    const add = vi.spyOn(getLeaderboardQueue(), "add");
+    try {
+      expect((await createWaterHandler(waterRequest(), {})).status).toBe(201);
+      expect(add).not.toHaveBeenCalled();
+    } finally {
+      add.mockRestore();
+    }
+  });
+
+  it("preserves recovery work if the sorted set cannot be updated", async () => {
+    const key = "leaderboard:weekly:" + currentWeek.weekStart;
+    await redis.set(key, "wrong-type");
+    try {
+      await expect(recalculateUserWeeklyScore(user.id)).rejects.toThrow();
+      expect(await LeaderboardOutbox.countDocuments({ user: user.id, status: "pending" })).toBe(1);
+    } finally {
+      await redis.del(key);
+    }
+    expect(await processLeaderboardOutbox(1)).toBe(1);
+    expect(await LeaderboardOutbox.countDocuments({ user: user.id })).toBe(0);
+  });
+
+  it("recovers a committed activity left behind by an interrupted process", async () => {
+    const doc = await WaterLog.collection.insertOne({
+      user: new mongoose.Types.ObjectId(user.id), date: new Date(), amountMl: 600,
+      activityEvent: { date: formatCompetitionDate(new Date()), weekStart: currentWeek.weekStart,
+        scorePending: true, attempts: 1, due: new Date(0) },
+    });
+    await notificationProcessor({ name: NOTIFICATION_JOBS.RECONCILE_OUTBOX, data: {} } as Job);
+    const log = await WaterLog.collection.findOne({ _id: doc.insertedId });
+    expect(log?.amountMl).toBe(600);
+    expect(log).not.toHaveProperty("activityEvent");
+    expect(await WeeklyLeaderboardEntry.exists({ user: user.id })).toBeTruthy();
   });
 
   describe("Activity Writes Trigger Automatic Recalculation", () => {
