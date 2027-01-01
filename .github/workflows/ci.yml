@@ -46,6 +46,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Known high-severity transitive findings are tracked in docs/engineering/dependencies.md.
+      - name: Audit production dependencies and block critical advisories
+        run: npm audit --omit=dev --audit-level=critical
+
       - name: Run ESLint
         run: npm run lint
 
@@ -64,6 +68,24 @@ jobs:
           GEMINI_API_KEY: ""
           REDIS_URL: redis://127.0.0.1:6379
           EMAIL_PROVIDER: mock
+
+      - name: Run isolated offline benchmarks
+        run: |
+          mkdir -p coverage
+          npx vitest run tests/bench
+        env:
+          NODE_ENV: test
+          APP_URL: http://localhost:3000
+          MONGODB_URI: mongodb://127.0.0.1:27017/fit-PRO-bench-test
+          MONGODB_URI_TEST: mongodb://127.0.0.1:27017/fit-PRO-bench-test
+          REDIS_URL: redis://127.0.0.1:6379/9
+          ACCESS_TOKEN_SECRET: ci_bench_access_token_only_for_tests
+          REFRESH_TOKEN_SECRET: ci_bench_refresh_token_only_for_tests
+          GEMINI_API_KEY: ""
+          AI_PROVIDER_MOCK: "true"
+          AI_VECTOR_SEARCH: "false"
+          EMAIL_PROVIDER: mock
+          LOG_LEVEL: silent
 
       - name: Build application and worker
         run: npm run build
