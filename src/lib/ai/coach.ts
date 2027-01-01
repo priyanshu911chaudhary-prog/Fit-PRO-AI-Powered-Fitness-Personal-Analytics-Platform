@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import { tool } from "@langchain/core/tools";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { FinishReason, type Content, type FunctionCall } from "@google/genai";
@@ -115,6 +116,7 @@ export async function* streamCoachChat(
   }];
 
   // Before the first delta, retrying is safe. Once a client has seen text, never restart the stream.
+  const started = performance.now();
   const { iterator, first, attemptSignal } = await withGeminiFallback("coach_answer", signal, async (model, abortSignal) => {
     const stream = await cancellable(ai.models.generateContentStream({
       model,
@@ -133,6 +135,9 @@ export async function* streamCoachChat(
     }
   });
 
+  let usage = first.usageMetadata;
+  const firstChunkMs = performance.now() - started;
+  let completed = false;
   let reason = first.candidates?.[0]?.finishReason;
   let answer = first.text ?? "";
   let sent = 0;
@@ -152,6 +157,7 @@ export async function* streamCoachChat(
     if (opening) yield opening;
     for (let next = await cancellable(iterator.next(), attemptSignal); !next.done; next = await cancellable(iterator.next(), attemptSignal)) {
       attemptSignal.throwIfAborted();
+      usage = next.value.usageMetadata ?? usage;
       reason = next.value.candidates?.[0]?.finishReason ?? reason;
       answer += next.value.text ?? "";
       const delta = checkedDelta();
@@ -163,7 +169,14 @@ export async function* streamCoachChat(
       const sources = "\n\nReferences retrieved: " + result.references.map(r => r.source).join(", ");
       if (answer.length + sources.length <= 10000) yield sources;
     }
+    completed = true;
   } finally {
+    logger.info("Coach answer stream", {
+      event: "ai.stream", outcome: completed ? "complete" : "interrupted",
+      durationMs: performance.now() - started, firstChunkMs,
+      inputTokens: usage?.promptTokenCount, outputTokens: usage?.candidatesTokenCount,
+      totalTokens: usage?.totalTokenCount,
+    });
     void iterator.return?.(undefined).catch(() => undefined);
   }
 }

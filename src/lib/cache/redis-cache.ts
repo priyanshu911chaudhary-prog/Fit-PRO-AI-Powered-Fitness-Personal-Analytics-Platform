@@ -143,19 +143,19 @@ export async function getCachedOrFetch<T>(
 ): Promise<CacheResult<T>> {
   const cached = await getCached<T>(key);
   if (cached !== null) {
-    logger.debug("Cache hit", { key });
+    logger.info("Cache hit", { event: "cache.lookup", outcome: "hit" });
     return { data: cached, hit: true };
   }
 
   // Check if an identical loader is already in flight for this key
   const existingInFlight = inFlightLoaders.get(key);
   if (existingInFlight) {
-    logger.debug("Cache stampede prevented; joining in-flight loader", { key });
+    logger.info("Joined cache loader", { event: "cache.lookup", outcome: "joined" });
     const joinedData = (await existingInFlight) as T;
     return { data: joinedData, hit: false };
   }
 
-  logger.info("Cache miss", { key, ttlSeconds });
+  logger.info("Cache miss", { event: "cache.lookup", outcome: "miss", ttlSeconds });
 
   // Initiate single in-flight execution
   const loaderPromise = (async () => {

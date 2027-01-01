@@ -221,7 +221,7 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
 
   if (isMock) {
     const mockMessageId = `mock-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-    logger.info(`[MOCK EMAIL SIMULATION] To: ${options.email} | Subject: ${options.subject} | ID: ${mockMessageId}`);
+    logger.info("Mock email simulated", { event: "email.mock" });
     return {
       success: true,
       messageId: mockMessageId,
@@ -259,7 +259,7 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
     } else {
       messageId = `mt-${Date.now()}`;
     }
-    logger.info(`Email successfully dispatched via Mailtrap API to ${options.email}`, {
+    logger.info("Email dispatched via Mailtrap", {
       messageId,
       stream: isBulk ? "bulk" : "transactional",
     });
@@ -274,7 +274,7 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
       ? rawMsg.replace(new RegExp(env.MAILTRAP_API_TOKEN, "g"), "[REDACTED_TOKEN]")
       : rawMsg;
 
-    logger.error(`Failed to send email to ${options.email} via Mailtrap API:`, {
+    logger.error("Mailtrap delivery failed", {
       error: sanitizedMsg,
       stream: isBulk ? "bulk" : "transactional",
     });

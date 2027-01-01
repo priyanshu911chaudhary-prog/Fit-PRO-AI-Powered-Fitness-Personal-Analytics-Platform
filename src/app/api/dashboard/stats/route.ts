@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError } from "@/lib/api/api-error";
 import { ApiResponse } from "@/lib/api/api-response";
@@ -22,6 +23,7 @@ const DASHBOARD_CACHE_TTL = Number.isInteger(configuredTTL) && configuredTTL >= 
 
 async function computeDashboardStats(userId: string, timeZone: string) {
   const todayStr = formatInTimezone(new Date(), timeZone);
+  const started = performance.now();
   const [profile, initialBmiHistory, streak, recentWorkouts, recentMeals, waterToday] =
     await Promise.all([
       Profile.findOne({ user: userId }),
@@ -31,6 +33,10 @@ async function computeDashboardStats(userId: string, timeZone: string) {
       MealLog.find({ user: userId }).sort({ createdAt: -1 }).limit(3),
       getWaterToday(userId, timeZone),
     ]);
+
+  logger.info("Dashboard read batch", {
+    event: "db.batch", operation: "dashboard", durationMs: performance.now() - started,
+  });
 
   if (!profile) {
     throw new ApiError(404, "Profile not found. Please complete onboarding.");

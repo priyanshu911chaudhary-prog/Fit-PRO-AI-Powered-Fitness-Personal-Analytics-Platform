@@ -115,3 +115,7 @@ Fit-PRO uses two distinct MongoDB databases to ensure complete test safety:
 | BullMQ worker does not process jobs | Worker process not started or Redis unavailable. | Run `npm run worker` in a dedicated process alongside `npm run dev`. |
 | Playwright E2E port conflict | Existing process listening on port 3100. | Free port 3100 and run `npm run test:e2e`. |
 
+## Operations
+
+`LOG_LEVEL` sets the Pino level. Production defaults to info and development defaults to debug. Raising it to warn suppresses normal timing and cache events. Tests may use silent. No new credentials or telemetry provider are required. See the [operations guide](operations.md) for log fields and probe behavior.
+

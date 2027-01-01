@@ -1,3 +1,4 @@
+import { requestContext } from "../request-context";
 import { env } from "../env";
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
@@ -21,7 +22,9 @@ export function withHandler<T = unknown>(handler: RouteHandler<T>): RouteHandler
     const startTime = Date.now();
     const requestId = crypto.randomUUID();
     const method = req.method;
-    const path = req.nextUrl.pathname.replace(/^(\/api\/auth\/(?:reset-password|verify-email))\/.+$/, "$1/[token]");
+    const path = req.nextUrl.pathname
+      .replace(/^(\/api\/(?:water(?!\/today\/?$)|meal|workout|notifications(?!\/(?:unsubscribe|preferences|read-all)\/?$)|coach\/conversations))\/[^/]+\/?$/, "$1/[id]")
+      .replace(/^(\/api\/auth\/(?:reset-password|verify-email))\/.+$/, "$1/[token]");
 
     try {
       const refreshRead = method === "GET" && /^\/api\/auth\/(refresh|me)\/?$/.test(path)
@@ -39,10 +42,14 @@ export function withHandler<T = unknown>(handler: RouteHandler<T>): RouteHandler
       await connectDB();
 
       // Execute route handler
-      const response = await handler(req, context);
+      const response = await requestContext.run(requestId, handler, req, context);
 
       const durationMs = Date.now() - startTime;
-      logger.info(`${method} ${path} completed`, {
+      const outcome = response.status >= 500 ? "server_error" : response.status >= 400 ? "client_error" : "success";
+      const level = response.status >= 500 ? "error" : response.status >= 400 ? "warn" : "info";
+      logger[level]("API request", {
+        event: "api.request",
+        outcome,
         requestId,
         method,
         path,
@@ -77,6 +84,8 @@ export function withHandler<T = unknown>(handler: RouteHandler<T>): RouteHandler
       const { response: errorBody, statusCode } = createErrorResponse(finalError, path, method);
 
       const logPayload = {
+        event: "api.request",
+        outcome: statusCode >= 500 ? "server_error" : "client_error",
         requestId,
         method,
         path,
