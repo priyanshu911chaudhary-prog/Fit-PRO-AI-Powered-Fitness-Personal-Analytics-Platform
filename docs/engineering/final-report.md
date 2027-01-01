@@ -1,6 +1,6 @@
 # Fit-PRO engineering report
 
-[Pull request 4](https://github.com/priyanshu911chaudhary-prog/Fit-PRO-AI-Powered-Fitness-Personal-Analytics-Platform/pull/4) on `enhancement/production-engineering` covers the work from main 40110cb through application 519c83b. The release remains subject to review. [Resume evidence and interview notes](resume-evidence.md) are separate.
+[Pull request 4](https://github.com/priyanshu911chaudhary-prog/Fit-PRO-AI-Powered-Fitness-Personal-Analytics-Platform/pull/4) on `enhancement/production-engineering` covers the work from main 40110cb through release candidate b6d774d. The release remains subject to review. [Resume evidence and interview notes](resume-evidence.md) are separate.
 
 ## Architecture and product
 
@@ -25,8 +25,10 @@ These are phase-specific comparisons. Different phases used different synthetic 
 
 The last paired offline evaluation scored 19/20 development tool selections, 21/24 analytics cases, 6/6 missing-data cases, 24/24 local refusals, 5/6 clarifications, 6/6 simulated outage cases and 12/12 plan acceptance decisions. The four valid plans passed. The evaluation uses synthetic prompts and mocked provider output. It cannot establish live faithfulness, medical safety, semantic search quality or cost.
 
-The Phase 7 run passed 419 Vitest tests and 45 Chromium tests, zero failed or skipped, plus six separate benchmark suites. Statements, branches, functions and lines measured 51.77%, 39.57%, 39.53% and 52.46% respectively. Lint, TypeScript, production builds, Docker drills and diff review passed. GitHub Actions uses isolated MongoDB and Redis, mock providers, dependency scanning and offline benchmarks. There is no automated production release in this change.
+The Phase 7 run passed 419 Vitest tests and 45 Chromium tests, zero failed or skipped, plus six separate benchmark suites. Statements, branches, functions and lines measured 51.77%, 39.57%, 39.53% and 52.46% respectively. Lint, TypeScript, production builds, Docker drills and diff review passed. GitHub Actions uses isolated MongoDB and Redis, mock providers, dependency scanning and offline benchmarks. The workflow does not deploy. Render may independently auto-deploy a connected branch.
+
+The [final PR review](dependencies.md) on b6d774d passed 430 Vitest tests, 45 Chromium tests, six separate offline benchmarks, lint, type checking, production builds, both Compose checks and runtime drills. There were no test failures or skips. Statement, branch, function and line coverage were 52.12%, 40.60%, 39.86% and 52.82%. Both npm audits and the local final-image package scan reported zero findings.
 
 ## Before rollout
 
-Review [open advisories](dependencies.md), [session migration](authentication.md), [queue ordering](queues.md), [restore and monitoring](../operations.md) and the [roadmap](roadmap.md). Prioritize email dependencies, tail latency, real backup availability, provider configuration and a staging recovery drill. The demo returned HTTP 429 during verification. The FastAPI experiment, main branch and production secrets remain unchanged.
+Review [dependency scans](dependencies.md), [session migration](authentication.md), [queue ordering](queues.md), [restore and monitoring](../operations.md) and the [roadmap](roadmap.md). Follow the [release checklist](../deployment.md#pr-4-release-checks) for Render settings and the coordinated BullMQ upgrade. Prioritize transactional email verification, tail latency, real backup availability, provider configuration and a staging recovery drill. The demo previously returned HTTP 429. During final review a request timed out and a retry returned HTTP 200. These checks cover the existing site. The FastAPI experiment, main branch and production secrets remain unchanged.
