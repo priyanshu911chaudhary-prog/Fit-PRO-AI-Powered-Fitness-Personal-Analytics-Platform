@@ -167,3 +167,24 @@ docker compose -p fitpro-p6lab -f scripts/bench/compose.yml down
 Use the image source SHA for published rows. The default lab script records the runner checkout HEAD, which can differ. Keep screenshots local. Each browser trial starts a fresh context at 390 or 1280 by 844. The fixture seeds one synthetic profile with a measurement and 60 conversations of 120 entries each. Water writes and the following read use a deterministic stub with a 400 ms write delay. The test measures time from initiating the click to the displayed total, including browser automation overhead. The optimistic total is provisional.
 
 Route sizes sum decoded resource bytes matching `.js` through network idle, including shared scripts and speculative route loads. The history metric sums both list and detail bodies. The ready timer ends at the first visible route selector and does not measure hydration or interactivity. Use Lighthouse for simulated mobile paint and blocking times. Compare medians and the raw ranges across three runs under the same conditions.
+
+## Phase 7 operations
+
+Use the disposable environment and coverage directory above. Build the baseline and candidate from their own checkouts. Use the candidate runner for both. Run the following against the dedicated local Compose project only. Each trial pauses each disposable dependency and unpauses it in a finally block. If interrupted, run `docker compose -p fitpro-p7lab -f scripts/bench/compose.yml unpause` before cleanup.
+
+```powershell
+$env:BENCH_IMAGE='fitpro:p6final'
+docker compose -p fitpro-p7lab -f scripts/bench/compose.yml up -d
+Start-Sleep -Seconds 5
+New-Item -Force -ItemType Directory coverage/p7 | Out-Null
+node scripts/bench/operations.mjs base /api/health /api/health
+# Baseline writes rows and exits nonzero when it misses the simulated outages.
+$env:BENCH_IMAGE='fitpro:p7final'
+docker compose -p fitpro-p7lab -f scripts/bench/compose.yml up -d
+Start-Sleep -Seconds 5
+node scripts/bench/operations.mjs final /api/health/ready /api/health/live
+docker compose -p fitpro-p7lab -f scripts/bench/compose.yml down
+pwsh -NoProfile -File scripts/bench/restore.ps1
+```
+
+Each of three trials warms each endpoint five times, then measures 50 sequential loopback reads, reporting nearest-rank p50 and p95 in ms. Outage probes issue both reads concurrently. Repeat after recovery. Never pause shared services. See [worker and database recovery](../../docs/operations.md).

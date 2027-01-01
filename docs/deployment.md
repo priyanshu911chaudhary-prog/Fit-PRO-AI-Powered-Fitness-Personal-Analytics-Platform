@@ -8,7 +8,7 @@ Render starts the container with `node render-start.mjs`. That entry point boots
 
 Configure the values marked `sync: false` in Render: `MONGODB_URI`, `GEMINI_API_KEY`, `MAILTRAP_API_TOKEN`, and `EMAIL_FROM`. The Blueprint supplies `APP_URL`, `REDIS_URL`, the mail provider, and generated token/encryption secrets. OAuth and web push need their respective extra variables if those options are enabled; see [configuration](configuration.md).
 
-The app's health check is `/api/health`. It checks web-service health; it does not prove that email delivery, Gemini, OAuth, push, or every scheduled job is working.
+The Render configuration uses `/api/health/ready` for database and cache probes. `/api/health/live` checks process availability. See [triage, graceful shutdown, rollback and database recovery](operations.md). Verify external providers and worker progress separately.
 
 ## First deploy and smoke checks
 
@@ -33,7 +33,7 @@ docker compose ps
 docker compose logs --tail=100 app1 app2 worker nginx
 ```
 
-The Compose health checks call `/api/health`. Stop the stack with `docker compose down`; add `-v` only when you intentionally want to delete the local MongoDB and Redis volumes.
+The Compose web health checks call `/api/health/ready`. Stop the stack with `docker compose down`; add `-v` only when you intentionally want to delete the local MongoDB and Redis volumes.
 
 ## Build verification
 
