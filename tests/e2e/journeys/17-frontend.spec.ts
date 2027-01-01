@@ -116,3 +116,34 @@ test("water retries failed reads, validates amounts and rolls back a failed writ
     await ctx.cleanup();
   }
 });
+
+test("mobile dashboard defers the offscreen chart and exposes the same readings by keyboard", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const ctx = new E2ETestContext();
+  const { accessToken, refreshToken } = await ctx.createTestUser({ hasProfile: true });
+  try {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await setAuthCookies(context, baseURL!, accessToken, refreshToken);
+    await page.goto("/dashboard");
+    const summary = page.getByText("View measurement data");
+    await expect(summary).toBeAttached();
+    await expect(summary).not.toBeInViewport();
+    await page.waitForLoadState("networkidle");
+    const chart = page.locator(".journal-measurements .recharts-wrapper");
+    await expect(chart).toHaveCount(0);
+    await summary.scrollIntoViewIfNeeded();
+    await expect(chart).toBeVisible();
+    await summary.press("Enter");
+    await expect(page.getByRole("table", { name: "Weight (kg)" })).toContainText("78");
+    await page
+      .getByRole("group", { name: "Measurement", exact: true })
+      .getByRole("button", { name: "BMI" })
+      .press("Space");
+    await expect(page.getByRole("table", { name: "BMI" })).toContainText("24.1");
+  } finally {
+    await ctx.cleanup();
+  }
+});

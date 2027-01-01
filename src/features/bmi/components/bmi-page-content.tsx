@@ -4,8 +4,13 @@ import React from "react";
 import { useBmi } from "../hooks/use-bmi";
 import { BmiHeader } from "./bmi-header";
 import { BmiMeasurementForm } from "./bmi-measurement-form";
-import { BmiProgressionChart } from "./bmi-progression-chart";
+import dynamic from "next/dynamic";
 import { BmiHistoryTable } from "./bmi-history-table";
+
+const BmiProgressionChart = dynamic(
+  () => import("./bmi-progression-chart").then(module => module.BmiProgressionChart),
+  { loading: () => <p className="min-h-96" role="status">Loading measurement trends…</p> }
+);
 
 export function BmiPageContent() {
   const {
