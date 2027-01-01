@@ -20,9 +20,11 @@ The baseline commit can be located with `git log -1 --format=%H -- docs/engineer
 
 - [x] Validate [Phase 6 frontend quality](phase-6.md) at `bf5fdee` with browser regression checks and measured production builds.
 
+- [x] Validate [Phase 7 production operations](phase-7.md) and publish the [engineering report](final-report.md) and [resume evidence](resume-evidence.md).
+
 ## Next action
 
-Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) alongside Phase 3 write latency and retry evidence. Review Phase 4 misses and verify Atlas and Gemini separately with approval for provider usage. Keep vector search disabled pending verification. Review Phase 5 adherence assumptions and single-replay latency. Review Phase 6 navigation timings and cold chart loads. Phase 7 awaits authorization.
+Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) alongside Phase 3 write latency and retry evidence. Review Phase 4 misses and verify Atlas and Gemini separately with approval for provider usage. Keep vector search disabled pending verification. Review Phase 5 adherence assumptions and single-replay latency. Review Phase 6 navigation timings and cold chart loads. Review the Phase 7 readiness threshold, audit findings and staging recovery plan before deployment.
 
 ## Ordered milestones
 
@@ -39,5 +41,7 @@ Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth confi
 For each milestone review the diff, run applicable gates, compare matched workloads and update the evidence and changelog. Do not merge, deploy or make breaking changes without approval. The final report and four resume bullets depend on measured outcomes from later phases.
 
 ## Changelog
+
+See the [phase-by-phase changelog](final-report.md#milestone-changelog-and-measurements) for application commits, results and trade-offs.
 
 Phase 0 added the coverage provider, local benchmarks and findings register. Rollback consists of reverting the baseline tooling commit on the feature branch. No application schema, production data or deployment configuration changed.
