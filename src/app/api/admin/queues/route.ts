@@ -17,6 +17,15 @@ import { NotificationOutbox } from "@/models/notificationOutbox";
 import { isRedisReady } from "@/lib/redis/client";
 import { SCHEDULER_IDS, SCHEDULER_CRONS, SCHEDULER_TIMEZONE } from "@/lib/queues/definitions";
 
+// BullMQ 6 removed "paused" from JobType. Preserve the v5 API's separate backlog count.
+async function queueCounts(queue: ReturnType<typeof getEmailQueue>) {
+  const [counts, paused] = await Promise.all([
+    queue.getJobCounts("waiting", "active", "completed", "failed", "delayed"),
+    queue.backend.client.then(client => client.llen(queue.toKey("paused"))),
+  ]);
+  return { ...counts, paused };
+}
+
 /**
  * Operational endpoint for inspecting queue health and outbox counts.
  * Requires administrator privileges (user.role === "admin" or valid x-admin-key).
@@ -33,9 +42,9 @@ async function handleAdminQueues(
 
     // Fetch BullMQ counts
     const [emailCounts, leaderboardCounts, notificationCounts] = await Promise.all([
-      emailQueue.getJobCounts("waiting", "active", "completed", "failed", "delayed", "paused"),
-      leaderboardQueue.getJobCounts("waiting", "active", "completed", "failed", "delayed", "paused"),
-      notificationQueue.getJobCounts("waiting", "active", "completed", "failed", "delayed", "paused"),
+      queueCounts(emailQueue),
+      queueCounts(leaderboardQueue),
+      queueCounts(notificationQueue),
     ]);
 
     // Fetch MongoDB Outbox counts
@@ -163,15 +172,7 @@ export const GET = withHandler(async (req: NextRequest, ctx: unknown) => {
 
   // 2. Otherwise require valid authentication and admin role
   return withAuth(async (authReq: NextRequest, _ctx: unknown, sessionUser: TokenPayload) => {
-    let isAdmin = sessionUser.role === "admin";
-    if (!isAdmin) {
-      const dbUser = await User.findById(sessionUser.userId).select("role");
-      if (dbUser?.role === "admin") {
-        isAdmin = true;
-      }
-    }
-
-    if (!isAdmin) {
+    if (!await User.exists({ _id: sessionUser.userId, role: "admin" })) {
       throw new ApiError(403, "Access denied: Administrator privileges required");
     }
 

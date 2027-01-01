@@ -130,6 +130,18 @@ describe("Protected Operational Endpoint: GET /api/admin/queues", () => {
     expect(data.message).toContain("Administrator privileges required");
   });
 
+  it("denies queue reads immediately after an admin is demoted", async () => {
+    await User.updateOne({ _id: adminUser._id }, { role: "user" });
+    try {
+      const response = await getQueuesHandler(new NextRequest("http://localhost:3000/api/admin/queues", {
+        headers: { authorization: "Bearer " + adminUser.token },
+      }), {});
+      expect(response.status).toBe(403);
+    } finally {
+      await User.updateOne({ _id: adminUser._id }, { role: "admin" });
+    }
+  });
+
   it("grants access to authorized administrator user with 200 OK and metrics", async () => {
     const req = new NextRequest("http://localhost:3000/api/admin/queues", {
       method: "GET",
@@ -146,6 +158,7 @@ describe("Protected Operational Endpoint: GET /api/admin/queues", () => {
     expect(data.data.redis).toBeDefined();
     expect(["recent","missing","unknown"]).toContain(data.data.workerHeartbeat);
     expect(data.data.queues.email).toBeDefined();
+    expect(data.data.queues.email.paused).toBeTypeOf("number");
     expect(data.data.queues.leaderboard).toBeDefined();
     expect(data.data.queues.notifications).toBeDefined();
     expect(data.data.outboxes.email).toBeDefined();

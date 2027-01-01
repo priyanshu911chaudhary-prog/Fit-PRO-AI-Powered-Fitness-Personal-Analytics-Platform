@@ -234,7 +234,7 @@ describe("Notification Engine — End-to-End Processing, Scalability, and Recove
       expect(registeredSecond.length).toBe(registered.length);
 
       const queue = getNotificationQueue();
-      const repeatableJobs = await queue.getRepeatableJobs();
+      const repeatableJobs = await queue.getJobSchedulers();
       const wellnessJobs = repeatableJobs.filter((j) => j.name === NOTIFICATION_JOBS.SCHEDULED_WELLNESS_CHECK);
       expect(wellnessJobs.length).toBe(1);
     });

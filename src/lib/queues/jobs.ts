@@ -301,7 +301,7 @@ export async function closeQueueConnections(): Promise<void> {
   if (global.__fitpro_email_queue__) {
     const q = global.__fitpro_email_queue__;
     global.__fitpro_email_queue__ = undefined;
-    promises.push(q.client.then(async client => {
+    promises.push(q.backend.client.then(async client => {
       try { await q.close(); } finally { client.disconnect(); }
     }));
   }
@@ -309,7 +309,7 @@ export async function closeQueueConnections(): Promise<void> {
   if (global.__fitpro_leaderboard_queue__) {
     const q = global.__fitpro_leaderboard_queue__;
     global.__fitpro_leaderboard_queue__ = undefined;
-    promises.push(q.client.then(async client => {
+    promises.push(q.backend.client.then(async client => {
       try { await q.close(); } finally { client.disconnect(); }
     }));
   }
@@ -317,7 +317,7 @@ export async function closeQueueConnections(): Promise<void> {
   if (global.__fitpro_notifications_queue__) {
     const q = global.__fitpro_notifications_queue__;
     global.__fitpro_notifications_queue__ = undefined;
-    promises.push(q.client.then(async client => {
+    promises.push(q.backend.client.then(async client => {
       try { await q.close(); } finally { client.disconnect(); }
     }));
   }

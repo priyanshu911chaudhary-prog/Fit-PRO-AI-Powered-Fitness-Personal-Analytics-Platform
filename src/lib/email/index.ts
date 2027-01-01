@@ -1,6 +1,3 @@
-import fs from "fs";
-import path from "path";
-import Mailgen from "mailgen";
 import nodemailer from "nodemailer";
 import { MailtrapTransport } from "mailtrap";
 import { env } from "../env";
@@ -22,60 +19,29 @@ export interface MailContent {
   };
 }
 
-let mailgenInstance: Mailgen | null = null;
-
-function getMailGenerator(): Mailgen | null {
-  if (mailgenInstance) return mailgenInstance;
-
-  try {
-    const defaultHtmlPath = path.join(
-      process.cwd(),
-      "node_modules",
-      "mailgen",
-      "themes",
-      "default",
-      "index.html"
-    );
-    const defaultTxtPath = path.join(
-      process.cwd(),
-      "node_modules",
-      "mailgen",
-      "themes",
-      "default",
-      "index.txt"
-    );
-
-    if (fs.existsSync(defaultHtmlPath)) {
-      mailgenInstance = new Mailgen({
-        theme: {
-          path: defaultHtmlPath,
-          plaintextPath: defaultTxtPath,
-        },
-        product: {
-          name: "Fit-PRO",
-          link: env.APP_URL,
-        },
-      });
-      return mailgenInstance;
-    }
-  } catch {
-    // Fall back to simple template if Mailgen theme files cannot be read in bundled environment
-  }
-  return null;
+function escapeHtml(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-function generateFallbackEmail(content: MailContent): { text: string; html: string } {
+function renderEmail(content: MailContent): { text: string; html: string } {
   const { name, intro, action, outro } = content.body;
+  const link = action?.button.link;
+  if (action && (!link || !URL.canParse(link) || !["https:", "http:"].includes(new URL(link).protocol))) {
+    throw new Error("Invalid email action URL");
+  }
+  const href = escapeHtml(link ?? "");
+  const color = action?.button.color;
   const buttonHtml = action?.button
     ? `<div style="margin: 24px 0;">
-        <a href="${action.button.link}" style="background-color: ${
-        action.button.color || "#22BC66"
+        <a href="${href}" style="background-color: ${
+        color && /^#[\da-f]{6}$/i.test(color) ? color : "#22BC66"
       }; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
-          ${action.button.text}
+          ${escapeHtml(action.button.text)}
         </a>
        </div>
-       <p style="font-size: 13px; color: #666;">Or copy this link: <a href="${action.button.link}">${
-        action.button.link
+       <p style="font-size: 13px; color: #666;">Or copy this link: <a href="${href}">${
+        href
       }</a></p>`
     : "";
 
@@ -86,11 +52,11 @@ function generateFallbackEmail(content: MailContent): { text: string; html: stri
       <body style="font-family: sans-serif; background-color: #f7f9fa; padding: 24px; color: #333;">
         <div style="max-width: 560px; margin: 0 auto; background: white; border-radius: 8px; padding: 32px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
           <h2 style="color: #111; margin-top: 0;">Fit-PRO</h2>
-          <p>Hi ${name},</p>
-          <p>${intro}</p>
-          ${action ? `<p>${action.instructions}</p>` : ""}
+          <p>Hi ${escapeHtml(name)},</p>
+          <p>${escapeHtml(intro)}</p>
+          ${action ? `<p>${escapeHtml(action.instructions)}</p>` : ""}
           ${buttonHtml}
-          ${outro ? `<p style="margin-top: 24px; color: #555;">${outro}</p>` : ""}
+          ${outro ? `<p style="margin-top: 24px; color: #555;">${escapeHtml(outro)}</p>` : ""}
           <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
           <p style="font-size: 12px; color: #999;">&copy; ${new Date().getFullYear()} Fit-PRO. All rights reserved.</p>
         </div>
@@ -198,24 +164,7 @@ export interface SendEmailResult {
  * All account verification, password resets, and wellness notifications are strictly Transactional.
  */
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
-  let emailText = "";
-  let emailHtml = "";
-
-  const generator = getMailGenerator();
-  if (generator) {
-    try {
-      emailText = generator.generatePlaintext(options.mailgenContent as unknown as Mailgen.Content);
-      emailHtml = generator.generate(options.mailgenContent as unknown as Mailgen.Content);
-    } catch {
-      const fallback = generateFallbackEmail(options.mailgenContent);
-      emailText = fallback.text;
-      emailHtml = fallback.html;
-    }
-  } else {
-    const fallback = generateFallbackEmail(options.mailgenContent);
-    emailText = fallback.text;
-    emailHtml = fallback.html;
-  }
+  const { text: emailText, html: emailHtml } = renderEmail(options.mailgenContent);
 
   const isMock = env.EMAIL_PROVIDER === "mock";
 
@@ -270,9 +219,10 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
     };
   } catch (error: unknown) {
     const rawMsg = error instanceof Error ? error.message : String(error);
-    const sanitizedMsg = env.MAILTRAP_API_TOKEN
-      ? rawMsg.replace(new RegExp(env.MAILTRAP_API_TOKEN, "g"), "[REDACTED_TOKEN]")
-      : rawMsg;
+    // This text can reach the outbox and BullMQ. Keep only a diagnostic class.
+    const sanitizedMsg = rawMsg.includes(env.MAILTRAP_API_TOKEN)
+      ? "[REDACTED_TOKEN]"
+      : rawMsg.match(/\b(?:[45]\d\d|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND)\b/)?.[0] ?? "provider error";
 
     logger.error("Mailtrap delivery failed", {
       error: sanitizedMsg,
