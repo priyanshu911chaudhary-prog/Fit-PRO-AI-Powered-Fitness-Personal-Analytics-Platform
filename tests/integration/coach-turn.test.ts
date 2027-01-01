@@ -69,6 +69,17 @@ it("preserves old messages, offers pagination and rejects foreign access", async
     { headers: { authorization: "Bearer " + token } }), { params: Promise.resolve({ id: row.id }) });
   const { data } = await response.json();
   expect(data.conversation.messages.map((m: { content: string }) => m.content)).toEqual(["row-4", "row-5", "row-6"]);
+  const latest = await detail(new NextRequest("http://localhost:3000/api/coach/conversations/" + row.id + "?latest=30",
+    { headers: { authorization: "Bearer " + token } }), { params: Promise.resolve({ id: row.id }) });
+  const thread = (await latest.json()).data.conversation;
+  expect(thread.offset).toBe(400);
+  expect(thread.messages).toHaveLength(30);
+  expect(thread.messages[0].content).toBe("row-400");
+  expect(thread.messages.at(-1).content).toBe("row-429");
+  const hidden = await CoachConversation.create({user:foreign,messages:[{role:"user",content:"private"}]});
+  const denied = await detail(new NextRequest("http://localhost:3000/api/coach/conversations/" + hidden.id + "?latest=30",
+    { headers: { authorization:"Bearer "+token } }), {params:Promise.resolve({id:hidden.id})});
+  expect(denied.status).toBe(404);
   await expect(prepareCoachTurn(String(foreign), { conversationId: row.id, message: "x" })).rejects.toMatchObject({ statusCode: 404 });
   await expect(prepareCoachTurn(String(owner), { conversationId: row.id, message: "x" })).rejects.toMatchObject({ statusCode: 409 });
   expect((await CoachConversation.findById(row.id))?.messages).toHaveLength(430);

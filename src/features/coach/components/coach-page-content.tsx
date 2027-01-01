@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,13 +19,18 @@ export function CoachPageContent() {
   const [isBehind, setIsBehind] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const followReply = useRef(true);
-  const busy = chat.isStreaming || chat.isLoadingConversations || chat.isLoadingMessages;
+  const anchor = useRef<number | null>(null);
+  const busy = chat.loadingEarlier || chat.isStreaming || chat.isLoadingConversations || chat.isLoadingMessages;
   const isWelcome = chat.messages.length === 1 && chat.messages[0].id === "welcome";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const log = logRef.current;
-    if (log && followReply.current) log.scrollTop = log.scrollHeight;
-  }, [chat.messages, chat.isLoadingMessages]);
+    if (!log) return;
+    if (anchor.current !== null && !chat.loadingEarlier) {
+      log.scrollTop = log.scrollHeight - anchor.current;
+      anchor.current = null;
+    } else if (followReply.current) log.scrollTop = log.scrollHeight;
+  }, [chat.messages, chat.isLoadingConversations, chat.isLoadingMessages, chat.loadingEarlier]);
 
   function jumpToLatest() {
     followReply.current = true;
@@ -59,6 +64,15 @@ export function CoachPageContent() {
                 </p>
               ) : (
                 <>
+                  {chat.olderOffset > 0 && (
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+                      const log = logRef.current;
+                      if (!log || !chat.activeConversationId) return;
+                      anchor.current = log.scrollHeight - log.scrollTop;
+                      followReply.current = false;
+                      void chat.loadConversation(chat.activeConversationId,chat.olderOffset);
+                    }}>{chat.loadingEarlier ? "Loading earlier messages…" : "Load earlier messages"}</Button>
+                  )}
                   {chat.messages.map((message, index) => (
                     <CoachMessageItem key={message.id} message={message}
                       isStreaming={chat.isStreaming && index === chat.messages.length - 1} />
@@ -89,6 +103,7 @@ export function CoachPageContent() {
       <SheetContent side="left" className="gap-0">
         <SheetHeader className="pr-14"><SheetTitle>Chat history</SheetTitle></SheetHeader>
         <CoachSidebar conversations={chat.conversations} activeConversationId={chat.activeConversationId}
+          hasMore={chat.hasMore} loadingMore={chat.loadingMore} onLoadMore={chat.loadMore}
           historyError={chat.historyError} onRetryHistory={chat.retryHistory}
           isLoadingConversations={chat.isLoadingConversations} isStreaming={busy}
           onSelectConversation={(id) => {

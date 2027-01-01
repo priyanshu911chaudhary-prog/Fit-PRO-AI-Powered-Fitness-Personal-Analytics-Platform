@@ -5,11 +5,17 @@ import { useAuth } from "@/context/auth-context";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { ConversationSummary, ChatMessage } from "../types";
-import { COACH_MESSAGE_LIMIT, DEFAULT_WELCOME_MESSAGE, LOCAL_STORAGE_ACTIVE_CHAT_KEY } from "../lib/constants";
+import {
+  COACH_MESSAGE_LIMIT,
+  DEFAULT_WELCOME_MESSAGE,
+  LOCAL_STORAGE_ACTIVE_CHAT_KEY,
+} from "../lib/constants";
 
 export const ALLOWED_COACH_INTENT_PROMPTS: Record<string, string> = {
-  "adjust-workout": "Can you help me adapt today's scheduled workout to my current time and energy level?",
-  "protein-ideas": "I need some quick and healthy meal or snack ideas to hit my remaining protein target for today.",
+  "adjust-workout":
+    "Can you help me adapt today's scheduled workout to my current time and energy level?",
+  "protein-ideas":
+    "I need some quick and healthy meal or snack ideas to hit my remaining protein target for today.",
   "hydration-plan": "Can you give me a simple plan to stay on track with my daily hydration goal?",
 };
 
@@ -52,6 +58,18 @@ function savedChat(key: string) {
   }
 }
 
+const pageSize = 20;
+const messagePageSize = 30;
+
+async function conversationPage(offset: number, signal?: AbortSignal) {
+  const res = await fetch("/api/coach/conversations?offset=" + offset + "&limit=" + (pageSize + 1), {
+    signal,
+  });
+  if (!res.ok) throw new Error("Could not load history");
+  const rows: ConversationSummary[] = (await res.json()).data.conversations;
+  return { items: rows.slice(0, pageSize), more: rows.length > pageSize };
+}
+
 export function useCoachChat() {
   const { user } = useAuth();
   const chatKey = user?._id ? LOCAL_STORAGE_ACTIVE_CHAT_KEY + ":" + user._id : "";
@@ -67,6 +85,11 @@ export function useCoachChat() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [isLoadingConversations, setIsLoadingConversations] = useState(true);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [olderOffset, setOlderOffset] = useState(0);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const listRequest = useRef<AbortController | null>(null);
   const [historyError, setHistoryError] = useState(false);
   const [historyAttempt, setHistoryAttempt] = useState(0);
   const activeRequest = useRef<AbortController | null>(null);
@@ -74,97 +97,128 @@ export function useCoachChat() {
   const accumulatedRef = useRef<string>("");
   const msgIdCounter = useRef(1);
 
-  useEffect(() => () => {
-    activeRequest.current?.abort();
-    historyRequest.current?.abort();
-  }, []);
+  useEffect(
+    () => () => {
+      activeRequest.current?.abort();
+      listRequest.current?.abort();
+      historyRequest.current?.abort();
+    },
+    [],
+  );
 
   // Load conversation messages by ID
-  const loadConversation = useCallback(async (convId: string) => {
-    historyRequest.current?.abort();
-    const request = new AbortController();
-    historyRequest.current = request;
-    try {
-      setIsLoadingMessages(true);
-      const res = await fetch(`/api/coach/conversations/${convId}`, { signal: request.signal });
-      if (!res.ok) {
-        throw new Error("Failed to load conversation");
-      }
-      const data = await res.json();
-      if (data.success && data.data?.conversation) {
-        const conv = data.data.conversation;
-        setActiveConversationId(conv._id);
-        setActiveTitle(conv.title || "Consultation");
-        rememberChat(chatKey, conv._id);
+  const loadConversation = useCallback(
+    async (convId: string, before?: number) => {
+      historyRequest.current?.abort();
+      const request = new AbortController();
+      historyRequest.current = request;
+      try {
+        const offset = Math.max(0, (before ?? 0) - messagePageSize);
+        if (before) setLoadingEarlier(true);
+        else setIsLoadingMessages(true);
+        const query = before
+          ? "?offset=" + offset + "&limit=" + (before - offset)
+          : "?latest=" + messagePageSize;
+        const res = await fetch("/api/coach/conversations/" + encodeURIComponent(convId) + query, {
+          signal: request.signal,
+        });
+        if (res.status === 404) return false;
+        if (!res.ok) {
+          throw new Error("Failed to load conversation");
+        }
+        const data = await res.json();
+        if (data.success && data.data?.conversation) {
+          request.signal.throwIfAborted();
+          const conv = data.data.conversation;
+          setOlderOffset(before ? offset : (conv.offset ?? 0));
+          setActiveConversationId(conv._id);
+          setActiveTitle(conv.title || "Consultation");
+          rememberChat(chatKey, conv._id);
 
-        if (Array.isArray(conv.messages) && conv.messages.length > 0) {
-          const mappedMessages: ChatMessage[] = conv.messages.map(
-            (m: { _id?: string; role: "user" | "assistant"; content: string; createdAt?: string }, idx: number) => ({
-              id: m._id || `msg-${idx}`,
-              role: m.role,
-              content: m.content,
-              timestamp: m.createdAt
-                ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                : "Recent",
-            })
-          );
-          setMessages(mappedMessages);
-        } else {
-          setMessages([DEFAULT_WELCOME_MESSAGE]);
+          if (Array.isArray(conv.messages) && conv.messages.length > 0) {
+            const mappedMessages: ChatMessage[] = conv.messages.map(
+              (
+                m: { _id?: string; role: "user" | "assistant"; content: string; createdAt?: string },
+                idx: number,
+              ) => ({
+                id: m._id || `msg-${(before ? offset : (conv.offset ?? 0)) + idx}`,
+                role: m.role,
+                content: m.content,
+                timestamp: m.createdAt
+                  ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                  : "Recent",
+              }),
+            );
+            setMessages((current) => (before ? [...mappedMessages, ...current] : mappedMessages));
+          } else if (!before) {
+            setMessages([DEFAULT_WELCOME_MESSAGE]);
+          }
+          return true;
+        }
+      } catch {
+        if (!request.signal.aborted) toast.error("Could not open that chat. Try again from history.");
+      } finally {
+        if (historyRequest.current === request && !request.signal.aborted) {
+          historyRequest.current = null;
+          setIsLoadingMessages(false);
+          setLoadingEarlier(false);
         }
       }
-    } catch {
-      if (!request.signal.aborted) toast.error("Could not open that chat. Try again from history.");
-    } finally {
-      if (historyRequest.current === request && !request.signal.aborted) {
-        historyRequest.current = null;
-        setIsLoadingMessages(false);
-      }
-    }
-  }, [chatKey]);
+    },
+    [chatKey],
+  );
 
   useEffect(() => {
     if (!chatKey) return;
     let ignore = false;
+    const controller = new AbortController();
     async function initConversations() {
       try {
-        const res = await fetch("/api/coach/conversations");
+        const { items, more } = await conversationPage(0, controller.signal);
         if (ignore) return;
-        if (!res.ok) throw new Error("Unable to load chat history");
-        const data = await res.json();
-        if (data.success && Array.isArray(data.data?.conversations) && !ignore) {
-          const list: ConversationSummary[] = data.data.conversations;
-          setConversations(list);
-
-          const storedId = savedChat(chatKey);
-
-          if (storedId && list.some((c) => c._id === storedId)) {
-            await loadConversation(storedId);
-          } else if (list.length > 0) {
-            await loadConversation(list[0]._id);
-          } else {
-            setActiveConversationId(null);
-            setActiveTitle("New chat");
-            setMessages([DEFAULT_WELCOME_MESSAGE]);
-          }
-        }
+        setConversations(items);
+        setHasMore(more);
+        const stored = savedChat(chatKey);
+        if (stored && /^[a-f0-9]{24}$/i.test(stored) && (await loadConversation(stored))) return;
+        if (!ignore && items.length && items[0]._id !== stored) await loadConversation(items[0]._id);
       } catch {
         if (!ignore) setHistoryError(true);
       } finally {
-        if (!ignore) {
-          setIsLoadingConversations(false);
-        }
+        if (!ignore) setIsLoadingConversations(false);
       }
     }
 
     void initConversations();
     return () => {
       ignore = true;
+      controller.abort();
     };
   }, [loadConversation, historyAttempt, chatKey]);
 
+  async function loadMore() {
+    if (loadingMore || !hasMore) return;
+    const request = new AbortController();
+    listRequest.current?.abort();
+    listRequest.current = request;
+    setLoadingMore(true);
+    try {
+      const { items, more } = await conversationPage(conversations.length, request.signal);
+      request.signal.throwIfAborted();
+      setConversations((current) => {
+        const seen = new Set(current.map((item) => item._id));
+        return [...current, ...items.filter((item) => !seen.has(item._id))];
+      });
+      setHasMore(more);
+    } catch {
+      if (!request.signal.aborted) toast.error("Could not load older conversations. Try again.");
+    } finally {
+      if (listRequest.current === request) setLoadingMore(false);
+    }
+  }
+
   const handleNewChat = () => {
-    if (activeRequest.current || isLoadingMessages) return;
+    if (activeRequest.current || loadingEarlier || isLoadingMessages) return;
+    setOlderOffset(0);
     setActiveConversationId(null);
     setActiveTitle("New chat");
     setMessages([DEFAULT_WELCOME_MESSAGE]);
@@ -194,7 +248,15 @@ export function useCoachChat() {
 
   const handleSend = async (textToSend?: string) => {
     const prompt = (textToSend || input).trim();
-    if (!prompt || prompt.length > COACH_MESSAGE_LIMIT || activeRequest.current || isLoadingMessages || isLoadingConversations) return;
+    if (
+      !prompt ||
+      prompt.length > COACH_MESSAGE_LIMIT ||
+      activeRequest.current ||
+      loadingEarlier ||
+      isLoadingMessages ||
+      isLoadingConversations
+    )
+      return;
     const request = new AbortController();
     activeRequest.current = request;
 
@@ -227,10 +289,21 @@ export function useCoachChat() {
     setMessages((prev) => [...prev, assistantMessage]);
     accumulatedRef.current = "";
 
-    const historyPayload = newMessages.slice(-10).map((m) => ({
-      role: m.role,
-      content: m.content.slice(0, 1000),
-    }));
+    const refreshList = async () => {
+      listRequest.current?.abort();
+      setLoadingMore(false);
+      const controller = new AbortController();
+      listRequest.current = controller;
+      try {
+        const { items, more } = await conversationPage(0, controller.signal);
+        controller.signal.throwIfAborted();
+        setConversations(items);
+        setHasMore(more);
+        setHistoryError(false);
+      } catch {
+        if (!controller.signal.aborted) setHistoryError(true);
+      }
+    };
 
     const clientMessageId = `turn-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
     let turnConversationId = activeConversationId;
@@ -241,11 +314,13 @@ export function useCoachChat() {
       const response = await fetch("/api/coach", {
         method: "POST",
         signal: request.signal,
-        headers: { "Content-Type": "application/json", "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
         body: JSON.stringify({
           message: prompt,
           conversationId: activeConversationId,
-          history: historyPayload,
           clientMessageId,
         }),
       });
@@ -310,8 +385,8 @@ export function useCoachChat() {
                       ...msg,
                       content: "I encountered an issue generating a response. Please try asking again.",
                     }
-                  : msg
-              )
+                  : msg,
+              ),
             );
             break;
           }
@@ -320,9 +395,7 @@ export function useCoachChat() {
             accumulatedRef.current += parsed.chunk;
             const updatedContent = accumulatedRef.current;
             setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantMsgId ? { ...msg, content: updatedContent } : msg
-              )
+              prev.map((msg) => (msg.id === assistantMsgId ? { ...msg, content: updatedContent } : msg)),
             );
           }
 
@@ -346,15 +419,7 @@ export function useCoachChat() {
         throw new Error("Coach response ended early");
       }
 
-      fetch("/api/coach/conversations", { signal: request.signal })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && Array.isArray(data.data?.conversations)) {
-            setConversations(data.data.conversations);
-            setHistoryError(false);
-          }
-        })
-        .catch(() => {});
+      void refreshList();
     } catch {
       if (request.signal.aborted) return;
       if (!streamStarted && !streamFailedWithErrorEvent) {
@@ -362,7 +427,10 @@ export function useCoachChat() {
           const jsonRes = await fetch("/api/ai/chat", {
             method: "POST",
             signal: request.signal,
-            headers: { "Content-Type": "application/json", "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
+            headers: {
+              "Content-Type": "application/json",
+              "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone,
+            },
             body: JSON.stringify({
               message: prompt,
               conversationId: turnConversationId,
@@ -371,10 +439,11 @@ export function useCoachChat() {
           });
           const data = await jsonRes.json();
           if (data.data?.reply) {
+            void refreshList();
             setMessages((prev) =>
               prev.map((msg) =>
-                msg.id === assistantMsgId ? { ...msg, content: data.data.reply } : msg
-              )
+                msg.id === assistantMsgId ? { ...msg, content: data.data.reply } : msg,
+              ),
             );
             if (data.data.conversationId) {
               setActiveConversationId(data.data.conversationId);
@@ -395,11 +464,10 @@ export function useCoachChat() {
               msg.id === assistantMsgId
                 ? {
                     ...msg,
-                    content:
-                      "The coach is temporarily unavailable. Your message is ready to try again.",
+                    content: "The coach is temporarily unavailable. Your message is ready to try again.",
                   }
-                : msg
-            )
+                : msg,
+            ),
           );
         }
       } else if (!streamFailedWithErrorEvent) {
@@ -413,8 +481,8 @@ export function useCoachChat() {
                     ? `${accumulatedRef.current}\n\n[Response interrupted. Please try asking again.]`
                     : "I encountered a connection interruption. Please try asking again.",
                 }
-              : msg
-          )
+              : msg,
+          ),
         );
       }
     } finally {
@@ -426,8 +494,13 @@ export function useCoachChat() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229 &&
-      !window.matchMedia("(pointer: coarse)").matches) {
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.nativeEvent.isComposing &&
+      e.keyCode !== 229 &&
+      !window.matchMedia("(pointer: coarse)").matches
+    ) {
       e.preventDefault();
       handleSend();
     }
@@ -435,6 +508,11 @@ export function useCoachChat() {
 
   return {
     conversations,
+    loadMore,
+    loadingMore,
+    hasMore,
+    loadingEarlier,
+    olderOffset,
     activeConversationId,
     activeTitle,
     messages,
