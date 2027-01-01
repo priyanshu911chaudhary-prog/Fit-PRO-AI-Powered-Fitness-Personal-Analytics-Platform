@@ -6,7 +6,7 @@ This document details the configuration parameters, environment variables, secur
 
 ## 1. Environment Variable Reference
 
-All runtime environment variables are validated at server startup by `src/lib/env.ts` using Zod.
+The production catalog bootstrap imports [runtime validation](../src/lib/env.ts) before connecting to MongoDB. Set APP_URL explicitly to the public HTTPS origin with no path, query, fragment or credentials. Loopback HTTP is allowed for local containers. Use distinct access and refresh secrets, and replace example values before starting a production image. Keep existing valid signing and encryption keys stable during the upgrade. A missing or placeholder Mailtrap token blocks startup when Mailtrap is selected. The Next.js production build can run without runtime secrets.
 
 | Variable | Required in Production | Default (Dev / Test) | Consumer(s) | Description |
 |---|:---:|---|---|---|
@@ -31,13 +31,13 @@ All runtime environment variables are validated at server startup by `src/lib/en
 | `MICROSOFT_CLIENT_ID` | Optional | — | `src/app/api/auth/microsoft/route.ts` | Application (Client) ID for Microsoft Entra ID SSO. |
 | `MICROSOFT_CLIENT_SECRET` | Optional | — | `src/app/api/auth/microsoft/callback/route.ts` | Client secret for Microsoft Entra ID SSO. |
 | `EMAIL_PROVIDER` | **Yes** | `mock` | `src/lib/email/index.ts` | Email transport. In dev/test: defaults to `mock`. In production: `mailtrap` is required. |
-| `MAILTRAP_API_TOKEN` | Required if `EMAIL_PROVIDER=mailtrap` | — | `src/lib/email/mailtrap.ts` | Mailtrap HTTPS API Token (Transactional stream). |
+| `MAILTRAP_API_TOKEN` | Required if `EMAIL_PROVIDER=mailtrap` | — | `src/lib/email/index.ts` | Mailtrap HTTPS API Token (Transactional stream). |
 | `EMAIL_FROM` | No | `Fit-PRO <hello@fit-pro.publicvm.com>` | `src/lib/email/mailtrap.ts` | Verified sender address for outbound transactional emails. |
 | `EMAIL_PAYLOAD_SECRET` | No | Defaults to `ACCESS_TOKEN_SECRET` | `src/lib/email/crypto.ts` | 32-character secret for encrypting outbox tokens/links at rest in MongoDB. |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Optional | — | Browser PushManager | VAPID public key. Set with the matching private key to enable browser push. |
 | `VAPID_PRIVATE_KEY` | Optional | — | `src/workers/processors/notification.processor.ts` | VAPID private key. Set with the matching public key to enable browser push. |
 | `VAPID_SUBJECT` | No | `mailto:support@fitpro.local` | `src/workers/processors/notification.processor.ts` | VAPID contact URI (email or HTTPS URL). |
-| `ADMIN_API_KEY` | Optional | — | `src/app/api/admin/queues/route.ts` | Shared machine-to-machine header key (`x-admin-key`) for queue monitoring without user session. |
+| `ADMIN_API_KEY` | Optional | — | `src/app/api/admin/queues/route.ts` | Optional minimum 16-character machine-to-machine header key (`x-admin-key`) for queue monitoring without user session. |
 
 ---
 
