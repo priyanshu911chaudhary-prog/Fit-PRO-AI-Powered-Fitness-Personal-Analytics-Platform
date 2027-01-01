@@ -75,12 +75,19 @@ test.describe("Journey 03: Water Tracking and Hydration Lifecycle", () => {
     // 6. Delete remaining entry using the trash icon in the stream list
     const deleteBtn = page.getByRole("button", { name: "Delete water log" }).first();
     await expect(deleteBtn).toBeVisible({ timeout: 10_000 });
+    // Undo can still have a visible toast, and the total is optimistic.
+    // Verify this specific deletion has been acknowledged before reading MongoDB.
+    const deleted = page.waitForResponse(response =>
+      response.request().method() === "DELETE" &&
+      new URL(response.url()).pathname === "/api/water/" + firstLog!._id.toString()
+    );
     await deleteBtn.click();
 
     await expect(page.getByText(/Hydration log removed/i)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("water-total")).toHaveText("0", { timeout: 10_000 });
 
     // 7. Verify all water logs for this user were removed
+    expect((await deleted).ok()).toBe(true);
     const remainingLogs = await WaterLog.countDocuments({ user: user._id });
     expect(remainingLogs).toBe(0);
   });

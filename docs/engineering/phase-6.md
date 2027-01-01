@@ -13,13 +13,15 @@ Branch `enhancement/production-engineering`. Baseline ee5f96e578d38edbd4119c16fc
 
 Regression tests preceded implementation. Failures reproduced the missing initial form, small targets, full history on both viewports, incorrect water failure state, missing readings table, inaccessible route alert and missing tail offset. A later test reproduced offscreen rendering before the visibility change. The password test waits for the fieldset to enable before pressing Space. The existing history outage mock now also matches paged requests.
 
+Both initial GitHub Actions runs at fba27cb passed 44 of 45 browser tests. The last water deletion could show a provisional zero alongside the previous undo toast before MongoDB acknowledged the second delete. The journey now also requires a successful DELETE response for the exact remaining log before checking the database. All prior assertions remain. The test-only correction leaves the measured source and Docker image unchanged.
+
 | Local gate | Result |
 |---|---|
 | ESLint and TypeScript | Passed |
 | Vitest | 219 unit, 10 component, 89 API, 94 integration passed |
 | Playwright Chromium | 45 passed including mobile, desktop, rollback, retry and keyboard checks |
 | Combined | 457 passed, zero failed or skipped. Six separate benchmark tests passed |
-| Entire src coverage | Statements 51.46%, branches 39.19%, functions 38.91%, lines 52.07% |
+| Entire src coverage | Final rerun across src — statements 51.39%, branches 39.13%, functions 38.83%, lines 52.04% (initial line coverage 52.07%) |
 | Production | Next.js 16.4.6, worker and catalog bootstrap built. Docker build and health check passed with MongoDB and Redis connected |
 | Visual review | Eight before/after viewport pairs. Zero document overflow in 24 final visits. Git diff and whitespace reviewed |
 
