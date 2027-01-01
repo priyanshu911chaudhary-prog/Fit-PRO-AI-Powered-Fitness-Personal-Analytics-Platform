@@ -42,7 +42,7 @@ function TodayWater() {
     data,
     stats,
     isLoading,
-    isSubmitting,
+    isSubmitting, isError, retry, validation,
     customAmount,
     setCustomAmount,
     handleAddWater,
@@ -57,7 +57,13 @@ function TodayWater() {
     <div className="container mx-auto max-w-5xl px-4 py-8 space-y-8">
       <WaterHeader />
 
+      {isLoading ? <p role="status">Loading your water log…</p> : isError ? (
+        <div role="alert">Water logs could not be loaded. <button type="button" className="underline"
+          onClick={() => void retry()}>Try again</button></div>
+      ) : <>
+      {isSubmitting && <p role="status" className="sr-only">Updating water log…</p>}
       <WaterIntakeForm
+        validation={validation}
         stats={stats}
         isSubmitting={isSubmitting}
         hasLogs={hasLogs}
@@ -71,7 +77,9 @@ function TodayWater() {
         logs={logs}
         isLoading={isLoading}
         onDelete={handleDelete}
+        disabled={isSubmitting}
       />
+      </>}
     </div>
   );
 }

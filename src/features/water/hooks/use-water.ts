@@ -1,144 +1,105 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/context/auth-context";
 import { apiClient } from "@/lib/api-client";
 import { toast } from "sonner";
-import type { WaterLog, TodayWaterResponse } from "../types";
+import type { WaterLog } from "../types";
 import { calculateHydrationStats } from "../lib/calculations";
 
-interface RawTodayWaterData {
-  totalMl?: number;
-  todayStr?: string;
-  targetAmount?: number;
-  logs?: WaterLog[];
-  water?: TodayWaterResponse;
-}
+type WaterDay = { totalMl: number; targetAmount: number; logs: WaterLog[] };
+type Change = { amount: number } | { id: string };
 
 export function useWater() {
-  const [data, setData] = useState<TodayWaterResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [customAmount, setCustomAmount] = useState<number>(300);
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const userId = user?._id;
+  const key = ["water-today", userId] as const;
+  const [customAmount, setCustomAmount] = useState(300);
+  const [validation, setValidation] = useState("");
+  const [isSubmitting, setSubmitting] = useState(false);
+  const writing = useRef(false);
+  const today = useQuery({
+    queryKey: key,
+    enabled: Boolean(userId),
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: !isSubmitting,
+    queryFn: async ({ signal }) => {
+      const result = await apiClient<WaterDay>("/api/water/today", { signal });
+      if (!result.success || !Array.isArray(result.data?.logs))
+        throw new Error("Water logs unavailable");
+      return result.data;
+    },
+  });
 
-  const fetchTodayWater = useCallback(async () => {
+  async function change(entry: Change) {
+    if (writing.current || !userId || !today.data) return;
+    writing.current = true;
+    setSubmitting(true);
+    await client.cancelQueries({ queryKey: key });
+    const previous = client.getQueryData<WaterDay>(key) ?? today.data;
+    const adding = "amount" in entry;
+    const removed = adding ? undefined : previous.logs.find((row) => row._id === entry.id);
+    const delta = adding ? entry.amount : -Number(removed?.amountMl ?? removed?.amount ?? 0);
+    // Keep unconfirmed inserts out of the actionable log list.
+    client.setQueryData(key, {
+      ...previous,
+      totalMl: Math.max(0, previous.totalMl + delta),
+      logs: adding ? previous.logs : previous.logs.filter((row) => row._id !== entry.id),
+    });
     try {
-      const res = await apiClient<RawTodayWaterData>("/api/water/today");
-      if (res.success && res.data) {
-        const total = res.data.totalMl ?? res.data.water?.totalAmount ?? 0;
-        const target = res.data.targetAmount ?? res.data.water?.targetAmount ?? 3000;
-        const logs = res.data.logs ?? res.data.water?.logs ?? [];
-        setData({
-          totalAmount: total,
-          targetAmount: target,
-          percentage: Math.min(Math.round((total / target) * 100), 100),
-          logs,
-        });
-      }
+      const response = adding
+        ? await apiClient("/api/water", {
+            method: "POST",
+            body: JSON.stringify({ amountMl: entry.amount }),
+          })
+        : await apiClient("/api/water/" + entry.id, { method: "DELETE" });
+      if (!response.success) throw new Error("Water change not confirmed");
+      toast.success(adding ? "+" + entry.amount + " ml Hydration Logged!" : "Hydration log removed");
     } catch {
-      // ignore
+      if (client.getQueryState(key)) client.setQueryData(key, previous);
+      toast.error("Could not confirm the change. Check your water log before trying again.");
     } finally {
-      setIsLoading(false);
+      // A lost response can follow a successful write. Always reconcile with the server.
+      await Promise.all(
+        ["water-today", "water-history", "dashboard-stats", "weekly-review"].map((name) =>
+          client.invalidateQueries({ queryKey: [name, userId] }),
+        ),
+      );
+      writing.current = false;
+      setSubmitting(false);
     }
-  }, []);
+  }
 
-  useEffect(() => {
-    let isMounted = true;
-    apiClient<RawTodayWaterData>("/api/water/today")
-      .then((res) => {
-        if (isMounted && res.success && res.data) {
-          const total = res.data.totalMl ?? res.data.water?.totalAmount ?? 0;
-          const target = res.data.targetAmount ?? res.data.water?.targetAmount ?? 3000;
-          const logs = res.data.logs ?? res.data.water?.logs ?? [];
-          setData({
-            totalAmount: total,
-            targetAmount: target,
-            percentage: Math.min(Math.round((total / target) * 100), 100),
-            logs,
-          });
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (isMounted) setIsLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const handleAddWater = useCallback(
-    async (amount: number) => {
-      if (amount <= 0 || amount > 5000) {
-        toast.error("Amount must be between 1 and 5000 ml.");
-        return;
-      }
-
-      try {
-        setIsSubmitting(true);
-        const res = await apiClient("/api/water", {
-          method: "POST",
-          body: JSON.stringify({ amountMl: amount, amount }),
-        });
-
-        if (res.success) {
-          toast.success(`+${amount} ml Hydration Logged!`, {
-            description: "Cellular hydration level recalibrated.",
-          });
-          await fetchTodayWater();
-        }
-      } catch (err: unknown) {
-        const msg =
-          (err as { response?: { message?: string } })?.response?.message ||
-          (err as Error).message ||
-          "Failed to log water";
-        toast.error(msg);
-      } finally {
-        setIsSubmitting(false);
-      }
-    },
-    [fetchTodayWater]
-  );
-
-  const handleDelete = useCallback(
-    async (id: string) => {
-      try {
-        const res = await apiClient(`/api/water/${id}`, {
-          method: "DELETE",
-        });
-
-        if (res.success) {
-          toast.success("Hydration log removed");
-          await fetchTodayWater();
-        }
-      } catch {
-        toast.error("Failed to delete entry");
-      }
-    },
-    [fetchTodayWater]
-  );
-
-  const handleUndoLast = async () => {
-    if (!data?.logs || data.logs.length === 0) {
-      toast.info("No logs to undo");
+  function handleAddWater(amount: number) {
+    if (!Number.isInteger(amount) || amount < 1 || amount > 5000) {
+      setValidation("Amount must be between 1 and 5000 ml. Enter a whole number.");
       return;
     }
-    const lastLog = data.logs[0];
-    await handleDelete(lastLog._id);
-  };
-
-  const stats = calculateHydrationStats(data?.totalAmount, data?.targetAmount);
+    setValidation("");
+    return change({ amount });
+  }
 
   return {
-    data,
-    stats,
-    isLoading,
+    data: today.data,
+    stats: calculateHydrationStats(today.data?.totalMl, today.data?.targetAmount),
+    isLoading: today.isPending,
+    isError: today.isError,
+    retry: today.refetch,
     isSubmitting,
     customAmount,
-    setCustomAmount,
-    fetchTodayWater,
+    validation,
     handleAddWater,
-    handleDelete,
-    handleUndoLast,
+    setCustomAmount: (value: number) => {
+      setValidation("");
+      setCustomAmount(value);
+    },
+    handleDelete: (id: string) => change({ id }),
+    handleUndoLast: () => {
+      const last = today.data?.logs[0];
+      if (last) return change({ id: last._id });
+    },
   };
 }

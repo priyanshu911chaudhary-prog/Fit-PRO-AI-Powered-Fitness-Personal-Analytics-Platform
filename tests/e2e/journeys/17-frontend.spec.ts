@@ -67,3 +67,52 @@ for (const width of [390, 1280]) {
     },
   );
 }
+
+test("water retries failed reads, validates amounts and rolls back a failed write", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const ctx = new E2ETestContext();
+  const { accessToken, refreshToken } = await ctx.createTestUser({ hasProfile: true });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setAuthCookies(context, baseURL!, accessToken, refreshToken);
+    let fail = true;
+    await page.route("**/api/water/today", (r) =>
+      fail ? r.fulfill({ status: 503, json: { message: "Unavailable" } }) : r.continue(),
+    );
+    await page.goto("/water");
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Water logs could not be loaded" }),
+    ).toBeVisible({ timeout: 4000 });
+    fail = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    const total = page.getByTestId("water-total");
+    await expect(total).toHaveText("0");
+    const amount = page.locator("#custom-water");
+    await amount.fill("2.5");
+    await page.locator("#water-add-btn").click();
+    await expect(amount).toHaveAttribute("aria-invalid", "true");
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/water", async (route) => {
+      await ready;
+      await route.fulfill({ status: 503, json: { message: "Unavailable" } });
+    });
+    await amount.fill("321");
+    await page.locator("#water-add-btn").click();
+    try {
+      await expect(total).toHaveText("321");
+      await expect(page.locator("#water-undo-btn")).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(total).toHaveText("0");
+    await expect(amount).toHaveValue("321");
+  } finally {
+    await ctx.cleanup();
+  }
+});
