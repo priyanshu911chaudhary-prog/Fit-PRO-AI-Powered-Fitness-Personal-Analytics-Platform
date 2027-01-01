@@ -8,6 +8,17 @@ permissions:
   contents: read
 
 jobs:
+  image:
+    name: Check production image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test the non-root runtime
+        run: |
+          docker build -t fitpro:ci .
+          docker run --rm -i --network none fitpro:ci node - < tests/release/image-smoke.cjs
+
   validate:
     name: Validate application
     runs-on: ubuntu-24.04
@@ -46,9 +57,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Known high-severity transitive findings are tracked in docs/engineering/dependencies.md.
-      - name: Audit production dependencies and block critical advisories
-        run: npm audit --omit=dev --audit-level=critical
+      - name: Audit locked production and development dependencies
+        run: npm audit --audit-level=low
 
       - name: Run ESLint
         run: npm run lint

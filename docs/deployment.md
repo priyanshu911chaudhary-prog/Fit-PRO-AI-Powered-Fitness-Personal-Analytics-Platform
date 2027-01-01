@@ -10,6 +10,22 @@ Configure the values marked `sync: false` in Render: `MONGODB_URI`, `GEMINI_API_
 
 The Render configuration uses `/api/health/ready` for database and cache probes. `/api/health/live` checks process availability. See [triage, graceful shutdown, rollback and database recovery](operations.md). Verify external providers and worker progress separately.
 
+## PR 4 release checks
+
+The web Blueprint now sets [autoDeployTrigger](https://render.com/docs/blueprint-spec) to checksPass. Verify the actual connected branch and effective settings in Render before merging. A successful build on the connected branch can trigger a deployment. Disable auto-deploy in Render first if deployment needs separate approval. Already provisioned services may still have different settings. No live settings are modified by running local checks.
+
+The final image uses Node 24 on Alpine with musl. It runs as UID 1001 without npm or a shell. Keep commands in executable form, including `node render-start.mjs` on Render and `node dist/worker.cjs` for a dedicated worker. Avoid shell wrappers and npm scripts in runtime overrides. Verify native dependencies after every base image change. Run the same smoke check as CI from a POSIX shell.
+
+```sh
+docker build -t fitpro:ci .
+docker run --rm -i --network none fitpro:ci node - < tests/release/image-smoke.cjs
+```
+
+1. Confirm the [configuration requirements](configuration.md), provider callback URLs, mailbox sender and actual trusted proxy topology. Do not assume a forwarding hop count. Verify staging sign-in, session refresh, password recovery and email formatting with authorized test accounts. Keep production secrets out of the build context.
+2. Before the BullMQ 6 transition, record pending, active, delayed and failed counts and take a recoverable database snapshot. Quiesce producers, let active work drain and stop v5 consumers. Avoid running different worker majors together. Preserve the Redis namespace and pending outboxes. Verify the single-instance Render start command or upgrade the separate worker and web services together.
+3. Check the heartbeat, each scheduler ID and its next time, paused backlog, rates of failures and overdue work. Smoke-test an approved synthetic job and confirm one completion. If checks fail, stop new writes and drain before reverting the web and worker image together. Reconcile pending outboxes with delivery receipts and verify schedule ownership before resuming. The local compatibility test covers a v5 job and schedule read under v6. Downgrading v6-created work was not tested.
+4. If the old image is restored, the older mail dependencies and role-check issue return. Restrict access and prioritize a corrected forward release. Preserve existing user sessions and encrypted outbox keys.
+
 ## First deploy and smoke checks
 
 1. Confirm MongoDB allows connections from the Render service and that `MONGODB_URI` selects the intended database.

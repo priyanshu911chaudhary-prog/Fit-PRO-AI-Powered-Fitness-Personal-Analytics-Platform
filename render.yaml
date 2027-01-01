@@ -11,6 +11,7 @@ services:
     runtime: docker
     region: singapore
     plan: free
+    autoDeployTrigger: checksPass
     dockerCommand: node render-start.mjs
     healthCheckPath: /api/health/ready
     domains:
