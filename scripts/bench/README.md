@@ -140,3 +140,30 @@ For the original dashboard endpoint, use commit 5a3aa2d in a separate checkout w
 The second writes `coverage/retry.json`. It runs three trials on new synthetic accounts with empty histories. Each trial discards one warm-up batch and measures five batches. A batch makes four concurrent authenticated POSTs for next week, then a separate replay. It requires one stored record and identical IDs. The spy counts real LangGraph workflow starts with provider calls disabled. To reproduce the pre-coordination variant in an isolated checkout, call getOrCreate directly for each POST, omitting the in-process promise map, Redis lease and second existence check while keeping the rate limit and atomic insert guard. The final version includes all three coordination measures. These temporary benchmark variants were never pushed as runtime releases.
 
 Use nearest-rank percentiles and keep the trial ID, commit, source variant and run conditions with the results. Compare only like workloads. No percentile represents browser or live model latency.
+
+## Phase 6 frontend
+
+Install Playwright Chromium and Lighthouse as above. Run the same Phase 6 runner against both application images. Build each image from its own clean checkout with `docker build -t fitpro:p6-base .` or `docker build -t fitpro:p6-final .`. Record the source SHA in each checkout. Start from the disposable secrets, mock settings and coverage directory above. Keep the secrets identical between the container and fixture for each run. Run sequentially with other tests stopped.
+
+```powershell
+$env:MONGODB_URI_TEST='mongodb://127.0.0.1:37110/fitpro-bench-test'
+$env:MONGODB_URI=$env:MONGODB_URI_TEST
+foreach ($name in 'p6-base','p6-final') {
+  $env:BENCH_IMAGE="fitpro:$name"
+  docker compose -p fitpro-p6lab -f scripts/bench/compose.yml up -d
+  if ($LASTEXITCODE) { throw "Compose failed" }
+  Start-Sleep -Seconds 5
+  Invoke-RestMethod http://127.0.0.1:33109/api/health
+  pwsh -NoProfile -File scripts/bench/lab.ps1 -Lighthouse "$env:TEMP/fitp0-lab/node_modules/.bin/lighthouse.cmd"
+  if ($LASTEXITCODE) { throw "Lab failed" }
+  node --import tsx tests/bench/frontend.ts
+  if ($LASTEXITCODE) { throw "Browser run failed" }
+  New-Item -Force -ItemType Directory "coverage/$name" | Out-Null
+  Copy-Item coverage/frontend.json,coverage/routes.json,coverage/*-390.png,coverage/*-1280.png "coverage/$name"
+}
+docker compose -p fitpro-p6lab -f scripts/bench/compose.yml down
+```
+
+Use the image source SHA for published rows. The default lab script records the runner checkout HEAD, which can differ. Keep screenshots local. Each browser trial starts a fresh context at 390 or 1280 by 844. The fixture seeds one synthetic profile with a measurement and 60 conversations of 120 entries each. Water writes and the following read use a deterministic stub with a 400 ms write delay. The test measures time from initiating the click to the displayed total, including browser automation overhead. The optimistic total is provisional.
+
+Route sizes sum decoded resource bytes matching `.js` through network idle, including shared scripts and speculative route loads. The history metric sums both list and detail bodies. The ready timer ends at the first visible route selector and does not measure hydration or interactivity. Use Lighthouse for simulated mobile paint and blocking times. Compare medians and the raw ranges across three runs under the same conditions.

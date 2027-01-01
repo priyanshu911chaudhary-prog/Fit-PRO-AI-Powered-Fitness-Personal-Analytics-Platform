@@ -18,9 +18,11 @@ The baseline commit can be located with `git log -1 --format=%H -- docs/engineer
 
 - [x] Validate [Phase 5 weekly coaching](phase-5.md) at `9c62727` with approval, replay, progress and periodic review.
 
+- [x] Validate [Phase 6 frontend quality](phase-6.md) at `bf5fdee` with browser regression checks and measured production builds.
+
 ## Next action
 
-Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) alongside Phase 3 write latency and retry evidence. Review Phase 4 misses and verify Atlas and Gemini separately with approval for provider usage. Keep vector search disabled pending verification. Review Phase 5 adherence assumptions and single-replay latency. Phase 6 awaits authorization.
+Review [Phase 1 evidence](phase-1.md) and confirm proxy topology and OAuth configuration in staging before rollout. Review [Phase 2 tail latency and query plans](phase-2.md) alongside Phase 3 write latency and retry evidence. Review Phase 4 misses and verify Atlas and Gemini separately with approval for provider usage. Keep vector search disabled pending verification. Review Phase 5 adherence assumptions and single-replay latency. Review Phase 6 navigation timings and cold chart loads. Phase 7 awaits authorization.
 
 ## Ordered milestones
 

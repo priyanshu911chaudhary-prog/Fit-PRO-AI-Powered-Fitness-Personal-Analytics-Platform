@@ -58,6 +58,7 @@ npm run build
 - [Configuration](docs/configuration.md)
 - [AI coach and plans](docs/ai-coach.md) and [offline evaluation results](docs/engineering/phase-4.md)
 - [Weekly coach](docs/ai-coach.md#weekly-coach) and [approval, progress and performance results](docs/engineering/phase-5.md)
+- [Frontend performance, accessibility and browser measurements](docs/engineering/phase-6.md)
 - [Test strategy](tests/README.md)
 - [Engineering baseline and reproducible local benchmarks](docs/engineering/baseline.md)
 - [Render free-tier limitations](docs/free-tier.md)
