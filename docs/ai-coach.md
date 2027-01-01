@@ -47,3 +47,47 @@ Use `GEMINI_API_KEY`, `GEMINI_MODEL` and optional `GEMINI_FALLBACK_MODEL` server
 4. Enable `AI_VECTOR_SEARCH=true` only after verification. This sends coaching queries to Gemini for embedding. Exact top-four vector hits scoring at least 0.75 and matching current chunk IDs enter reciprocal rank fusion with the top two lexical matches. Return up to three references. The score cutoff needs live calibration. A failed search falls back to lexical retrieval. Check sanitized warnings.
 
 Roll back search by disabling the flag. Keep the original index and documents through rollback. For an application rollback, drain in-flight turns first and restore the previous web image. No schema migration or history rewrite is required. Older code lacks the new admission and replay safeguards.
+
+## Weekly coach
+
+On Dashboard, open **This week** in Weekly progress review. **Suggest a goal** compares two completed Monday–Sunday weeks. The card shows the source, logging history, matched workout sessions when available, proposal dates and a tactic. **Approve goal** schedules a seven-day logging commitment starting the following Monday. **Dismiss** closes the proposal for that week. Both decisions are final. A draft has no effect on goals, logs, scores or active meal and workout plans.
+
+```mermaid
+flowchart LR
+  A[Owner-scoped journal tool] --> B[Two completed weeks and current plan]
+  B --> C[Calculate adherence and logging changes]
+  C --> D[Retrieve app reference]
+  D --> E[Gemini tactic or local fallback]
+  E --> F[Pending proposal]
+  F -->|Approve| G[Scheduled logging goal]
+  F -->|Dismiss| H[Dismissed]
+  G --> I[Current week progress]
+  I --> J[Completed weekly review]
+  J --> A
+```
+
+### Interpretation
+
+- A day counts once for each journal with at least one entry. Missing logs do not establish missed meals, hydration or exercise. The coach measures recording habits. It does not prescribe intake or training volume.
+- The comparison uses an active workout plan created by the beginning of the previous week. Every scheduled day needs a complete set of catalog IDs. A match requires one 100%-complete workout containing every exercise ID for that day. Maximum matching prevents reuse of a workout across multiple plan days. Sessions can share a calendar date. This proxy ignores sets, repetitions and day order. Past activation intervals are unavailable, so the comparison uses the current plan.
+- The coach prioritizes the less frequently logged of meals and water. When tied with nonzero coverage and an unmatched plan day, it selects workout logging. Other ties prefer declining water coverage, then meals. The target adds one logging day, capped at seven and at the plan length for workouts. It can maintain coverage at the cap.
+- A zero-argument LangChain tool reads the authenticated owner's data. LangGraph retrieves an original reference by topic. When configured, Gemini receives summary counts, dates, adherence, focus, target and the reference. It selects only routine, reminder or review. A strict schema rejects extra fields and incomplete output. The server owns all numerical values and displayed text. Without credentials, with mock mode, or on a failed selection, a local rule chooses the tactic. The provider label reflects this choice.
+- The dashboard fetches live totals through today and the preceding completed week's result. Reload or refocus to refresh. Calendar windows advance on Mondays without scheduled writes or provider calls. This design avoids a recurring job and unsolicited notifications. Backdated edits can change the displayed outcome. Week selection uses the current request timezone. Progress uses the recorded proposal timezone, so switching zones around midnight can affect visibility.
+
+### Authenticated API
+
+All requests use `/api/coach/weekly` with the same session and origin checks as the rest of the dashboard. Responses use the standard private, no-store envelope. Use an IANA `X-Timezone` header. The fallback is UTC.
+
+| Method | Input | Result |
+|---|---|---|
+| GET | No body | `forWeek` is the next Monday. `next` holds the proposal or decision. `current` and `completed` hold approved goals with logged days and goal status. Absent values are null. |
+| POST | `{"start":"YYYY-MM-DD"}` using the GET value | Returns a pending proposal, or the stored record for a retry. Only next week's proposal can be created. |
+| PATCH | `{"id":"<proposal id>","decision":"approve"}` or `dismiss` | Atomically decides a pending proposal. Repeating the same decision returns the original timestamp. |
+
+Unknown write fields are rejected. Another user's ID returns 404. A conflicting or expired decision, stale week or busy generation can return 409. Reload after a conflict. New generation attempts share a five-per-ten-minute limit per user. Redis failure closes generation admission. Existing drafts and decisions can still be read or decided without generating again.
+
+### Storage and operations
+
+MongoDB `weeklygoals` stores a versioned proposal snapshot with owner, timezone, start, aggregate evidence, source, provider, tactic and creation time. A decision adds actor, status and timestamp in one conditional update. Records persist for audit, without automatic expiry. An undecided past proposal remains inert. No activity entries or existing plans are updated.
+
+Verify the unique compound index on user and start before rollout. A deterministic owner/week ID also guards concurrent inserts. In-process retries share generation, including cancellation of the initiating request. A 25-second owner-token Redis lease coordinates workers. A crashed worker can leave the lease until expiry. An ambiguous remote failure can still incur model usage. Retry with the original start after checking GET. Roll back by restoring the previous app image and retaining the collection. No existing records require migration.

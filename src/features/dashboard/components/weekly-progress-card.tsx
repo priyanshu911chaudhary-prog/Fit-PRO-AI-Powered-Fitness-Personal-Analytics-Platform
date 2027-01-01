@@ -1,5 +1,6 @@
 "use client";
 
+import { WeeklyCoachCard } from "./weekly-coach-card";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -82,6 +83,7 @@ export function WeeklyProgressCard({ userId }: { userId: string }) {
               <p className="mt-1">{data.suggestion}</p>
             </div>
           </div>
+          {week === "current" && <WeeklyCoachCard userId={userId} />}
           <h3 className="font-semibold">Daily logs</h3>
           <ul className="journal-day-list" aria-label="Daily log links">
             {data.days.map(({ date, workouts, meals, waterEntries }) => (

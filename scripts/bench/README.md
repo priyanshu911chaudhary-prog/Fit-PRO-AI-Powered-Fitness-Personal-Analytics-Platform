@@ -123,3 +123,20 @@ For the baseline, make a separate clean checkout of 0685c722b5a792ee259c46520e38
 - `coverage/coach-v1.json` contains the 102 question rows repeated three times and 12 independent proposal validations. Filter by trial before counting unique examples. Use reciprocal rank zero for misses. First-response time excludes rows without nonblank text. Elapsed time includes expected errors.
 - `coverage/threads.json` contains three sets of ten sequential samples. Each begins after two unmeasured iterations on twelve 200-message threads. Each iteration lists all summaries then prepares one new turn on a distinct thread. No browser, network transport or provider inference is timed. Measure nearest-rank percentiles from sorted raw milliseconds using index ceil(p × sample count) minus one.
 - Record `git rev-parse HEAD HEAD:src` with each result. A modified working tree reports its parent HEAD. Confirm identical application source with `git write-tree --prefix=src/` after staging the measured files.
+
+## Phase 5 weekly coach
+
+Use the disposable test setup above with MongoDB database `fitp5-test`, Redis database 6, no model key, vector retrieval disabled and silent logging. Run on an idle machine. Copy the output files after each run.
+
+```powershell
+npx vitest run tests/bench/weekly.test.ts
+npx vitest run tests/bench/weekly-retry.test.ts
+```
+
+The first writes `coverage/weekly.json`. Each journal has eight synthetic entries per date for 14 full UTC days. Each iteration calls the authenticated previous-week handler and measures the two-week history reader separately. Each of three trials discards three warm-ups before measuring 20 iterations. All runs check fixed weekly totals and the history runs check every date.
+
+For the original dashboard endpoint, use commit 5a3aa2d in a separate checkout with the weekly test copied over. Omit the readHistory import, history timing and history assertions. Record only trial and reviewMs. For the split-read variant, call readJournal with detail enabled sequentially for the first seven and last seven dates and concatenate the arrays in readHistory. In both the split and initial batched variants, replace calendar.format with the original formatInTimezone on the water date and timezone. The final version batches and reuses the formatter. Keep the same API assertions and fixture in each case.
+
+The second writes `coverage/retry.json`. It runs three trials on new synthetic accounts with empty histories. Each trial discards one warm-up batch and measures five batches. A batch makes four concurrent authenticated POSTs for next week, then a separate replay. It requires one stored record and identical IDs. The spy counts real LangGraph workflow starts with provider calls disabled. To reproduce the pre-coordination variant in an isolated checkout, call getOrCreate directly for each POST, omitting the in-process promise map, Redis lease and second existence check while keeping the rate limit and atomic insert guard. The final version includes all three coordination measures. These temporary benchmark variants were never pushed as runtime releases.
+
+Use nearest-rank percentiles and keep the trial ID, commit, source variant and run conditions with the results. Compare only like workloads. No percentile represents browser or live model latency.
