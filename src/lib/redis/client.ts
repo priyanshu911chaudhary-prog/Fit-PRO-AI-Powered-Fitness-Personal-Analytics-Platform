@@ -47,7 +47,9 @@ export async function ensureRedisConnected(client?: Redis): Promise<boolean> {
     return true;
   }
 
-  if (redis.status === "connecting" && global.__fitpro_redis_conn_promise__) {
+  // ioredis emits "connect" before its ready check finishes. Both states
+  // belong to the same attempt and a second connect() would be rejected.
+  if ((redis.status === "connecting" || redis.status === "connect") && global.__fitpro_redis_conn_promise__) {
     try {
       await global.__fitpro_redis_conn_promise__;
       return (redis.status as string) === "ready";

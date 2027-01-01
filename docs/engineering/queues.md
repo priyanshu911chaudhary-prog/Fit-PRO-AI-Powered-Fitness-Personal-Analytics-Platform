@@ -28,3 +28,9 @@ Dashboard keys include user, namespace generation, timezone and local date. DASH
 ## Rollout and rollback
 
 Deploy compatible workers before enabling new writers. Confirm indexes on each collection in staging and verify MongoDB write concern and Redis persistence for the environment. Monitor stuck events, score revisions, week finalization and producer errors. Roll back writers first and retain compatible consumers until outstanding embedded events have drained. Do not purge the queues or delete pending markers. Rebuild the affected weekly projection from MongoDB after a rollback. The additive fields and sparse indexes can remain in place. No production changes were made.
+
+## Redis client readiness
+
+A connected socket can still be waiting for the ioredis readiness check. Callers of ensureRedisConnected share the same client startup promise in the connecting and connect states. A failed readiness check still returns false. Keep fail-closed policies enabled for protected routes.
+
+To exercise this race with the local test environment, run `npx vitest run tests/bench/redis-ready.test.ts` with the isolated Redis URL and coverage directory configured. The benchmark opens a fresh connection for every sample and issues five readiness requests on the socket connect event. It records three trials of ten samples after one warm-up per trial in coverage/readiness.json. This deliberately samples a narrow timing window. It does not estimate the frequency in production.
