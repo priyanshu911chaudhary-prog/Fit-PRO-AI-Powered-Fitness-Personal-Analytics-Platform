@@ -1,5 +1,7 @@
 "use client";
 
+import styles from "@/features/auth/components/access.module.css";
+
 import React, { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { CheckCircle2, XCircle, Loader2, ArrowRight, Mail } from "lucide-react";
@@ -60,7 +62,7 @@ function VerifyEmailTokenContent() {
   }, [token]);
 
   return (
-    <Card className="w-full max-w-md border-border/60 bg-card/70 backdrop-blur-xl shadow-2xl text-center">
+    <Card className={`${styles.panel} text-center`}>
       <CardHeader className="space-y-3 pb-4">
         <div className="mx-auto flex size-16 items-center justify-center rounded-2xl">
           {status === "loading" && (
@@ -91,7 +93,7 @@ function VerifyEmailTokenContent() {
       <CardContent className="pt-2">
         {status === "success" && (
           <Button
-            className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-medium shadow-md shadow-emerald-500/20"
+            className="w-full bg-primary text-primary-foreground font-semibold"
             onClick={() => router.push("/login?verified=1")}
           >
             Continue to Sign In
@@ -125,7 +127,7 @@ function VerifyEmailTokenContent() {
 
 export default function VerifyEmailTokenPage() {
   return (
-    <div className="flex flex-1 items-center justify-center p-4 py-12 sm:px-6 lg:px-8">
+    <div className={styles.recovery}>
       <Suspense fallback={<div className="w-full max-w-md h-80 rounded-xl bg-card/50 animate-pulse" />}>
         <VerifyEmailTokenContent />
       </Suspense>

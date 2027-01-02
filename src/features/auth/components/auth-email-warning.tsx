@@ -10,8 +10,9 @@ interface AuthEmailWarningProps {
 export function AuthEmailWarning({ isResending, onResend }: AuthEmailWarningProps) {
   return (
     <div
+      role="status"
       id="email-delivery-warning"
-      className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-2 text-amber-500"
+      className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-2 text-amber-900 dark:text-amber-200"
     >
       <div className="flex items-center gap-1.5 font-semibold text-xs">
         <AlertTriangle className="size-3.5 shrink-0" />

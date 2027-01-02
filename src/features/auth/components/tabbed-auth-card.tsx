@@ -41,8 +41,8 @@ export function TabbedAuthCard({
   } = useAuthForm({ defaultMode, redirectTarget });
 
   return (
-    <div className="w-full max-w-[420px] mx-auto">
-      <Card className="gap-5 p-6 sm:p-8">
+    <div className="w-full max-w-md mx-auto">
+      <Card className="min-w-0">
         <AuthCardHeader mode={mode} />
 
         {/* Segmented Tab Slider */}
@@ -68,7 +68,7 @@ export function TabbedAuthCard({
           />
         )}
 
-        {/* Dynamic Mode Forms with Smooth Animation */}
+        {/* Account forms */}
         <fieldset disabled={isLoading} className="min-w-0">
           {mode === "login" ? (
             <AuthLoginForm

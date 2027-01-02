@@ -32,11 +32,11 @@ export function StepBiometrics({
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h3 className="text-lg font-bold tracking-tight text-foreground">
+        <h2 tabIndex={-1}>
           Your measurements
-        </h3>
+        </h2>
         <p className="text-xs text-muted-foreground">
-          Measurements directly drive your Mifflin-St Jeor metabolic calculation.
+          We use these details to estimate your daily energy needs.
         </p>
       </div>
 
@@ -48,10 +48,11 @@ export function StepBiometrics({
             {GENDER_OPTIONS.map((g) => (
               <button
                 key={g.id}
+                aria-pressed={gender === g.id}
                 type="button"
                 onClick={() => setGender(g.id)}
                 className={cn(
-                  "py-2.5 px-3 rounded-xl text-xs font-bold capitalize border transition-all cursor-pointer",
+                  "py-2.5 px-1 rounded-xl text-xs font-bold capitalize border transition-all cursor-pointer",
                   gender === g.id
                     ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shadow-xs"
                     : "border-border/70 bg-background/50 hover:bg-muted/70 text-muted-foreground"

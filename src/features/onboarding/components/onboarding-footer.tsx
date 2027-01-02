@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import styles from "./setup.module.css";
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -20,7 +20,7 @@ export function OnboardingFooter({
   onSubmit,
 }: OnboardingFooterProps) {
   return (
-    <div className="flex items-center justify-between pt-4 border-t border-border/40">
+    <div className={styles.actions}>
       {step > 1 ? (
         <Button
           type="button"
@@ -42,7 +42,7 @@ export function OnboardingFooter({
           type="button"
           size="sm"
           onClick={onNext}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold h-9 px-5 shadow-sm shadow-emerald-500/20 cursor-pointer"
+          className="font-semibold"
         >
           Continue
           <ArrowRight className="size-3.5 ml-1.5" />
@@ -53,7 +53,7 @@ export function OnboardingFooter({
           size="sm"
           disabled={isSubmitting}
           onClick={onSubmit}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-black h-10 px-6 shadow-md shadow-emerald-500/30 active:scale-[0.98] transition-all cursor-pointer"
+          className="font-semibold"
         >
           {isSubmitting ? (
             <>

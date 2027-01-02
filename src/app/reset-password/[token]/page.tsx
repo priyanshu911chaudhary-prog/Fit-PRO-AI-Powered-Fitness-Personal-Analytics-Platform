@@ -1,5 +1,7 @@
 "use client";
 
+import styles from "@/features/auth/components/access.module.css";
+
 import React, { Suspense, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -20,10 +22,12 @@ function ResetPasswordForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError("");
 
     if (!password) {
       toast.error("Please enter a new password.");
@@ -59,19 +63,19 @@ function ResetPasswordForm() {
         (err as { response?: { message?: string } })?.response?.message ||
         (err as Error).message ||
         "Password reset failed or token is expired.";
-      toast.error(msg);
+      setError(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="w-full max-w-[420px] mx-auto rounded-3xl border border-border/70 bg-card/85 dark:bg-card/75 backdrop-blur-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+    <div className={`${styles.panel} space-y-6`}>
       {/* Brand Header */}
       <div className="flex flex-col items-center text-center space-y-2">
         <Link
-          href="/"
-          className="flex size-11 items-center justify-center rounded-2xl bg-card border border-border/80 shadow-xs hover:border-emerald-500/40 hover:scale-105 transition-all duration-200"
+          href="/" aria-label="Fit-PRO home"
+          className="flex size-11 items-center justify-center rounded-2xl bg-accent text-primary"
         >
           <FitProLogo size={24} />
         </Link>
@@ -86,7 +90,7 @@ function ResetPasswordForm() {
       </div>
 
       {isSuccess ? (
-        <div className="space-y-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-5 text-center">
+        <div role="status" className="space-y-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-5 text-center">
           <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
             <CheckCircle2 className="size-5" />
           </div>
@@ -101,12 +105,13 @@ function ResetPasswordForm() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
+          {error && <p role="alert">{error}</p>}
           <div className="space-y-1.5">
             <Label htmlFor="password" className="text-xs font-semibold">New Password</Label>
             <div className="relative">
               <Lock className="absolute left-3 top-2.5 size-4 text-muted-foreground pointer-events-none" />
               <Input
-                id="password"
+                id="password" autoComplete="new-password"
                 type={showPassword ? "text" : "password"}
                 placeholder="Min 8 characters"
                 className="pl-9 pr-9 bg-background/50 text-sm focus-visible:ring-emerald-500/30 focus-visible:border-emerald-500/50"
@@ -130,7 +135,7 @@ function ResetPasswordForm() {
             <div className="relative">
               <Lock className="absolute left-3 top-2.5 size-4 text-muted-foreground pointer-events-none" />
               <Input
-                id="confirmPassword"
+                id="confirmPassword" autoComplete="new-password"
                 type={showPassword ? "text" : "password"}
                 placeholder="Repeat new password"
                 className="pl-9 bg-background/50 text-sm focus-visible:ring-emerald-500/30 focus-visible:border-emerald-500/50"
@@ -176,9 +181,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordTokenPage() {
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-background relative overflow-hidden">
-      {/* Ambient Glow */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-emerald-500/5 rounded-full blur-[140px] pointer-events-none -z-10" />
+    <div className={styles.recovery}>
 
       <Suspense fallback={<div className="w-full max-w-[420px] h-80 rounded-3xl bg-card/40 animate-pulse mx-auto" />}>
         <ResetPasswordForm />

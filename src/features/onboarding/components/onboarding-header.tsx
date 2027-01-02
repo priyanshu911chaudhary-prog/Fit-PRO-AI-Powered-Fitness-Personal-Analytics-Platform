@@ -1,9 +1,17 @@
 import { Progress } from "@/components/ui/progress";
+import styles from "./setup.module.css";
+
+const stages = ["Measurements", "Goals", "Preferences", "Review"];
 
 export function OnboardingHeader({ step }: { step: number }) {
-  return <header className="space-y-3">
-    <p className="text-sm text-muted-foreground">Step {step} of 4</p>
-    <h1 className="font-serif text-3xl tracking-tight">Set up your journal</h1>
-    <Progress value={step * 25} aria-label="Profile setup progress" />
-  </header>;
+  return (
+    <header className={styles.header}>
+      <h1 id="setup-heading">Set up your journal</h1>
+      <div aria-live="polite" className={styles.stage}>
+        <span>Step {step} of 4</span>
+        <strong>{stages[step - 1]}</strong>
+      </div>
+      <Progress value={step * 25} aria-label="Profile setup progress" />
+    </header>
+  );
 }
