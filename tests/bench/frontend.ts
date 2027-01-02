@@ -26,25 +26,35 @@ async function main() {
         })),
       })),
     );
-    for (let trial = 1; trial <= 3; trial++) {
+    const pilot = process.env.LANDING_BENCH === "1";
+    const trials = pilot ? 5 : 3;
+    for (let trial = pilot ? 0 : 1; trial <= trials; trial++) {
       for (const width of [390, 1280]) {
         for (const [path, selector] of [
+          ...(pilot ? [["/?welcome=1", "#showcase-heading"]] : []),
           ["/login", "#login-email"],
-          ["/dashboard", ".journal-dashboard"],
-          ["/coach", "[role=log] .rounded-2xl"],
+          ["/dashboard", 'main a[href="/workout"]'],
+          ["/coach", '[role=log]'],
           ["/water", "#water-add-btn"],
         ]) {
+          const home = path === "/?welcome=1";
+          if (pilot && process.env.LANDING_ONLY === "1" && !home) continue;
           const context = await browser.newContext({ baseURL, viewport: { width, height: 844 } });
-          if (path !== "/login") await setAuthCookies(context, baseURL, accessToken, refreshToken);
+          if (!home && path !== "/login") await setAuthCookies(context, baseURL, accessToken, refreshToken);
           const page = await context.newPage();
           const start = performance.now();
-          await page.goto(path);
+          const response = await page.goto(path);
+          if (!response?.ok() || page.url() !== baseURL + path) throw Error("Unexpected navigation: " + page.url());
           await page.locator(selector).first().waitFor({ timeout: 12000 });
+          const messages = page.getByRole("log", { name: "Conversation messages" }).getByText(/^Entry \d+ record/);
+          if (path === "/coach") await messages.last().waitFor({ state: "attached" });
           const readyMs = performance.now() - start;
-          await page.waitForLoadState("networkidle");
+          // Fixed observation window after usable content for matched V2 comparisons.
+          if (pilot) await page.waitForTimeout(900);
+          else await page.waitForLoadState("networkidle");
           const metrics = await page.evaluate(() => {
             const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
-            const [js, history, image] = [".js", "/api/coach/conversations", "walk.webp"].map((match) =>
+            const [js, history, image, css] = [".js", "/api/coach/conversations", "walk.webp", ".css"].map((match) =>
               resources
                 .filter((r) => r.name.includes(match))
                 .reduce((sum, r) => sum + r.decodedBodySize, 0),
@@ -53,13 +63,22 @@ async function main() {
               js,
               history,
               image,
-              rendered: document.querySelectorAll("[role=log] .rounded-2xl").length,
+              css,
+              encodedCss: resources.filter(r => r.name.includes(".css")).reduce((sum, r) => sum + r.encodedBodySize, 0),
               overflow: document.documentElement.scrollWidth > innerWidth,
             };
           });
-          if (path === "/coach" && (!metrics.history || !metrics.rendered))
-            throw Error("Empty chat benchmark");
-          if (trial === 1)
+          const rendered = await messages.count();
+          if (path === "/coach" && (!metrics.history || rendered !== 30)) throw Error("Unexpected conversation fixture");
+          if (metrics.overflow) throw Error("Overflow on " + path + " at " + width);
+          if (home && trial === 1) {
+            await page.locator("img").evaluateAll(images => Promise.all(images.map(i => {
+              (i as HTMLImageElement).loading = "eager";
+              return (i as HTMLImageElement).decode();
+            })));
+            await page.screenshot({ path: "coverage/home-" + width + ".png", fullPage: true, animations: "disabled" });
+          }
+          if (trial === 1 && !home)
             await page.screenshot({
               path: "coverage/" + path.slice(1) + "-" + width + ".png",
               animations: "disabled",
@@ -88,9 +107,9 @@ async function main() {
               () => document.querySelector('[data-testid="water-total"]')?.textContent === "321",
             );
             feedbackMs = performance.now() - begin;
-            await page.waitForLoadState("networkidle");
+            if (!pilot) await page.waitForLoadState("networkidle");
           }
-          rows.push({ trial, width, path, readyMs, feedbackMs, ...metrics });
+          if (trial) rows.push({ trial, width, path, readyMs, feedbackMs, rendered, ...metrics });
           await context.close();
         }
       }
