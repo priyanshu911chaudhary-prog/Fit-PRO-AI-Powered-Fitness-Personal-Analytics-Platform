@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fit-PRO · Phase 10 visual study</title>
+<style>
+*{box-sizing:border-box}
+body{--bg:#f3f6fb;--paper:white;--ink:#172442;--sub:#52617c;--brand:#2749be;--on:white;--line:#d3deed;--cool:#dfeaff;--warm:#ffeadf;--water:#d8edfc;--hero:#142554;--coral:#ffa889;
+margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
+body:has(#night:checked){--bg:#10182e;--paper:#172443;--ink:#f0f4ff;--sub:#bac8e6;--brand:#aec5ff;--on:#172442;--line:#354669;--cool:#253c69;--warm:#493134;--water:#173b57;--hero:#1b3064;color-scheme:dark}
+main{width:min(1060px,100% - 32px);margin:auto;padding-bottom:48px}
+header,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line);padding:18px 0}b{font-size:24px;letter-spacing:-1px;color:var(--brand)}
+small,.tag{font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:12px}small{color:var(--sub)}
+label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer;font-weight:600;font-size:14px}
+input{accent-color:var(--brand);width:20px;height:20px}
+h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.045em;line-height:1.08}
+h1{font-size:clamp(34px,5vw,57px);margin-top:12px}
+h2{font-size:clamp(22px,3vw,29px)}h3{font-size:clamp(25px,3.4vw,38px);text-wrap:balance}
+.intro{padding:32px 0 22px}.intro p,footer{color:var(--sub);max-width:70ch;margin-top:12px}
+.palette{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:12px}
+.palette span{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--paper);font-size:14px;font-weight:600;padding-bottom:8px;text-align:center}
+.palette span:before{content:"";display:block;height:35px;background:var(--c);margin-bottom:8px}
+.row{margin:38px 0 16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article{position:relative;overflow:hidden;border-radius:20px;padding:clamp(20px,3vw,32px);isolation:isolate}
+.tile{min-height:245px;display:flex;flex-direction:column;justify-content:space-between;gap:30px;padding-right:35%;background:var(--cool)}
+.tile:nth-child(2){background:var(--warm)}
+.tile img{position:absolute;bottom:-19%;right:0;width:34%;height:115%;object-fit:contain;object-position:center top;z-index:-1}
+article p{margin-top:10px;max-width:40ch}
+.coach{grid-column:1/-1;display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center;gap:5%;color:white;background:var(--hero)}
+.coach .tag{color:var(--coral)}.coach img{width:100%;max-height:232px;object-fit:contain}
+.coach h3{margin-top:14px}.pill{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;font-weight:700;background:var(--coral);color:#172442;border-radius:12px;margin-top:18px}
+.coach:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 27% 60%,#7696ff66,transparent 41%);opacity:0;z-index:-1}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){.coach:before{transition:opacity 180ms ease-out}.coach:hover:before{opacity:1}}
+.water{background:var(--paper);border:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center}
+.water strong{display:block;font-size:32px;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.water strong span{font-size:16px;color:var(--sub);letter-spacing:0}
+progress{display:block;appearance:none;border:none;width:100%;height:10px;border-radius:10px;overflow:hidden;background:var(--water);margin-top:12px}
+progress::-webkit-progress-bar{background:var(--water)}progress::-webkit-progress-value{background:var(--brand)}progress::-moz-progress-bar{background:var(--brand)}
+.water .pill{background:var(--brand);color:var(--on);margin:0;flex:1;white-space:nowrap}
+footer{font-size:14px}
+@media(max-width:740px){.grid,.coach,.water{grid-template-columns:1fr}.coach{gap:16px}.coach img{max-height:150px}.tile{min-height:205px}.tile p{font-size:14px}.row{margin-top:30px;gap:6px}.intro{padding-top:22px}.actions{gap:8px}.water .pill{padding:10px 12px}.tag{letter-spacing:.06em}}
+@media(max-width:359px){.tile img{display:none}.tile{padding-right:20px;gap:20px;min-height:auto}}
+</style>
+<main>
+<header><b>fit-PRO</b><small>Visual study &nbsp; / &nbsp; 10</small><label><input id="night" type="checkbox"> Dark theme</label></header>
+<div class="intro"><small>Proposed direction &nbsp; · &nbsp; Training journal</small><h1>Make the next action clear.</h1>
+<p>Keep the journal’s blue, warm accents and athlete illustrations. Use expressive cards to introduce features, then simplify the screen where people log data.</p></div>
+<div class="palette">
+<span style="--c:var(--ink)">Text</span><span style="--c:var(--brand)">Action</span><span style="--c:var(--coral)">Highlight</span><span style="--c:var(--cool)">Training</span><span style="--c:var(--warm)">Nutrition</span><span style="--c:var(--water)">Hydration</span>
+</div>
+<div class="row"><h2>01 &nbsp; Public feature grid</h2><small>Landing page &nbsp; / &nbsp; Below the hero</small></div>
+<section class="grid" aria-label="Feature grid concept">
+<article class="tile"><span class="tag">Workout log</span><div><h3>Build the next set.</h3><p>Find a movement and record sets, reps and weights as you train.</p></div><img src="../../public/journal/strength.webp" alt=""></article>
+<article class="tile"><span class="tag">Food and water</span><div><h3>See what’s on your plate.</h3><p>Build meals, check macros and log water in a tap.</p></div><img src="../../public/journal/fuel.webp" alt=""></article>
+<article class="coach"><img src="../../public/journal/stretch.webp" alt=""><div><span class="tag">AI Coach</span><h3>Make a plan that fits the day.</h3><p>Ask for a workout that fits your time and equipment, or get meal ideas based on your preferences.</p><span class="pill">Get started &nbsp; ↗</span></div></article>
+</section>
+<div class="row"><h2>02 &nbsp; Daily quick action</h2><small>Dashboard &nbsp; / &nbsp; Sample data</small></div>
+<article class="water"><div><span class="tag">Water today</span><strong>1,800 <span>/ 2,500 ml</span></strong><progress aria-label="Sample water goal" value="1800" max="2500"></progress></div><div class="actions"><span class="pill">+250 ml</span><span class="pill">+500 ml</span></div></article>
+<footer>Design study only. Toggle the theme or resize the window. The coach card shows a soft glow on hover where motion is allowed. The illustrated actions are samples and do not save data.</footer>
+</main></html>
