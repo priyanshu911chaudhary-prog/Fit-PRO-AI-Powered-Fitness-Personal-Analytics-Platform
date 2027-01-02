@@ -131,7 +131,6 @@ test("mobile dashboard defers the offscreen chart and exposes the same readings 
     const summary = page.getByText("View measurement data");
     await expect(summary).toBeAttached();
     await expect(summary).not.toBeInViewport();
-    await page.waitForLoadState("networkidle");
     const chart = page.locator(".journal-measurements .recharts-wrapper");
     await expect(chart).toHaveCount(0);
     await summary.scrollIntoViewIfNeeded();

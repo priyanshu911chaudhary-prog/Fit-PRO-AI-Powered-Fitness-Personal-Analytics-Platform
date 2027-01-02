@@ -21,7 +21,6 @@ test.describe("Journey 03: Water Tracking and Hydration Lifecycle", () => {
 
     // 1. Visit /water
     await page.goto("/water");
-    await page.waitForLoadState("networkidle");
 
     // Initially 0 ml
     await expect(page.getByTestId("water-total")).toHaveText("0", { timeout: 10_000 });
@@ -61,7 +60,6 @@ test.describe("Journey 03: Water Tracking and Hydration Lifecycle", () => {
 
     // 4. Persistence check: Reload page and confirm 600 ml remains
     await page.reload();
-    await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("water-total")).toHaveText("600", { timeout: 10_000 });
 
     // 5. Undo last entry (reverses 350 ml -> back to 250 ml)
@@ -97,7 +95,6 @@ test.describe("Journey 03: Water Tracking and Hydration Lifecycle", () => {
     await setAuthCookies(context, baseURL || "http://localhost:3000", accessToken, refreshToken);
 
     await page.goto("/water");
-    await page.waitForLoadState("networkidle");
 
     // Attempt to add negative or zero amount
     const customInput = page.locator('input[type="number"][placeholder*="Amount"]');

@@ -28,7 +28,6 @@ test.describe("Journey 05: Workouts and Exercise Movement Catalog", () => {
 
     // 1. Visit /workout page
     await page.goto("/workout");
-    await page.waitForLoadState("networkidle");
 
     // 2. Search exercise catalog
     const searchInput = page.locator('input[placeholder*="Search bench"]');
@@ -61,10 +60,9 @@ test.describe("Journey 05: Workouts and Exercise Movement Catalog", () => {
     const historyTab = page.getByRole("tab", { name: /History/i });
     if (await historyTab.isVisible({ timeout: 5000 }).catch(() => false)) {
       await historyTab.click({ force: true });
-      await page.waitForLoadState("networkidle");
 
       const deleteBtn = page.getByRole("button", { name: /Delete/i }).first();
-      if (await deleteBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+      if (await deleteBtn.waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false)) {
         await deleteBtn.click();
         await expect.poll(async () => {
           return await WorkoutLog.countDocuments({ user: user._id });

@@ -29,7 +29,6 @@ test.describe("Journey 04: Meals, Nutrition, and Authoritative Calculation", () 
 
     // 1. Visit /meal page
     await page.goto("/meal");
-    await page.waitForLoadState("networkidle");
 
     // 2. Search food catalog
     const searchInput = page.locator("#food-search-input");
@@ -70,7 +69,6 @@ test.describe("Journey 04: Meals, Nutrition, and Authoritative Calculation", () 
     const historyTab = page.getByRole("tab", { name: /History/i });
     if (await historyTab.isVisible({ timeout: 5000 }).catch(() => false)) {
       await historyTab.click();
-      await page.waitForLoadState("networkidle");
 
       // Verify meal appears in history list
       await expect(page.getByText(new RegExp(`${savedLog?.totalCalories} kcal`, "i")).first()).toBeVisible({ timeout: 10_000 });

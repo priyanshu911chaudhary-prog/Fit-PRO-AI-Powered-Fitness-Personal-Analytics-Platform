@@ -24,7 +24,6 @@ test.describe("Journey 06: AI Coach Conversations, Streaming, and Plan Managemen
 
     // 1. Visit /coach
     await page.goto("/coach");
-    await page.waitForLoadState("networkidle");
 
     // Verify chat UI elements
     const chatInput = page.locator("#coach-chat-input");
@@ -60,7 +59,6 @@ test.describe("Journey 06: AI Coach Conversations, Streaming, and Plan Managemen
 
     // 3. Reload conversation page: verify history loads without duplicate bubbles
     await page.reload();
-    await page.waitForLoadState("networkidle");
 
     await expect(page.getByRole("log").getByText(promptText, { exact: true })).toHaveCount(1);
     await expect(page.getByRole("log").getByText("Test coach response.", { exact: true })).toBeVisible();
@@ -140,7 +138,6 @@ test.describe("Journey 06: AI Coach Conversations, Streaming, and Plan Managemen
 
     // Visit /plans
     await page.goto("/plans");
-    await page.waitForLoadState("networkidle");
 
     // Verify plans load cleanly without errors
     await expect(page.locator("h1")).toBeVisible({ timeout: 10_000 });
