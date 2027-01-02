@@ -7,6 +7,9 @@ export interface MailContent {
   body: {
     name: string;
     intro: string;
+    heading?: string;
+    preferencesUrl?: string;
+    unsubscribeUrl?: string;
     action?: {
       instructions: string;
       button: {
@@ -30,36 +33,53 @@ function renderEmail(content: MailContent): { text: string; html: string } {
   if (action && (!link || !URL.canParse(link) || !["https:", "http:"].includes(new URL(link).protocol))) {
     throw new Error("Invalid email action URL");
   }
+  const { heading, preferencesUrl, unsubscribeUrl } = content.body;
+  const footer = [[preferencesUrl, "Manage notifications"], [unsubscribeUrl, "Unsubscribe from wellness emails"]]
+    .map(([url, label]) => {
+      if (!url) return "";
+      if (!URL.canParse(url) || !["https:", "http:"].includes(new URL(url).protocol)) {
+        throw new Error("Invalid email action URL");
+      }
+      return `<a href="${escapeHtml(url)}" style="color:#075e50">${label}</a>`;
+    }).filter(Boolean).join(" &nbsp; · &nbsp; ");
   const href = escapeHtml(link ?? "");
   const color = action?.button.color;
   const buttonHtml = action?.button
     ? `<div style="margin: 24px 0;">
         <a href="${href}" style="background-color: ${
-        color && /^#[\da-f]{6}$/i.test(color) ? color : "#22BC66"
+        color && /^#[\da-f]{6}$/i.test(color) ? color : "#076453"
       }; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
           ${escapeHtml(action.button.text)}
         </a>
        </div>
-       <p style="font-size: 13px; color: #666;">Or copy this link: <a href="${href}">${
+       <p style="font-size: 13px; color: #526463; overflow-wrap:anywhere; word-break:break-all;">Or copy this link: <a href="${href}">${
         href
       }</a></p>`
     : "";
 
   const html = `
     <!DOCTYPE html>
-    <html>
-      <head><meta charset="utf-8"></head>
-      <body style="font-family: sans-serif; background-color: #f7f9fa; padding: 24px; color: #333;">
-        <div style="max-width: 560px; margin: 0 auto; background: white; border-radius: 8px; padding: 32px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-          <h2 style="color: #111; margin-top: 0;">Fit-PRO</h2>
-          <p>Hi ${escapeHtml(name)},</p>
-          <p>${escapeHtml(intro)}</p>
-          ${action ? `<p>${escapeHtml(action.instructions)}</p>` : ""}
-          ${buttonHtml}
-          ${outro ? `<p style="margin-top: 24px; color: #555;">${escapeHtml(outro)}</p>` : ""}
-          <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
-          <p style="font-size: 12px; color: #999;">&copy; ${new Date().getFullYear()} Fit-PRO. All rights reserved.</p>
-        </div>
+    <html lang="en">
+      <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+      <body style="margin:0; background:#edf3f0; color:#142c29; font:16px/1.55 Arial,sans-serif">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+          <tr><td align="center" style="padding:24px 12px">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border-radius:16px;text-align:left">
+              <tr><td style="padding:20px 24px;background:#103830;color:#b7f7ce;border-radius:16px 16px 0 0;font-size:20px;font-weight:bold">Fit-PRO</td></tr>
+              <tr><td style="padding:24px">
+                <h1 style="font-size:24px;line-height:1.25;margin:0 0 20px">${escapeHtml(heading || action?.button.text || "Your update")}</h1>
+                <p>Hi ${escapeHtml(name)},</p>
+                ${intro.split("\n").map(line => `<p style="margin:10px 0">${escapeHtml(line)}</p>`).join("")}
+                ${action ? `<p>${escapeHtml(action.instructions)}</p>` : ""}
+                ${buttonHtml}
+              </td></tr>
+              <tr><td style="padding:18px 24px;border-top:1px solid #deebe6;font-size:13px;color:#455c56">
+                ${footer || escapeHtml(outro || "")}
+                <p>&copy; ${new Date().getFullYear()} Fit-PRO</p>
+              </td></tr>
+            </table>
+          </td></tr>
+        </table>
       </body>
     </html>
   `;
@@ -91,7 +111,7 @@ export const emailVerificationTemplate = (username: string, verificationLink: st
         button: {
           text: "Verify Your Email Address",
           link: verificationLink,
-          color: "#22BC66",
+          color: "#076453",
         },
       },
       outro: "Need help or have questions? Just reply to this email and our team will get back to you as soon as possible.",
@@ -133,10 +153,13 @@ export const wellnessEmailTemplate = (
     body: {
       name: username,
       intro: message,
+      heading: title,
+      preferencesUrl,
+      unsubscribeUrl,
       action: {
         instructions: "Head over to Fit-PRO to view your progress:",
         button: {
-          text: title,
+          text: actionUrl.endsWith("/dashboard") ? "Review my progress" : "Open Fit-PRO",
           link: actionUrl,
           color: "#4F46E5",
         },

@@ -24,7 +24,6 @@ test.describe("Journey 07: Profile, Security, and Notification Settings", () => 
 
     // 1. Visit /profile
     await page.goto("/profile");
-    await page.waitForLoadState("networkidle");
 
     await page.getByLabel("Body weight (kg)").fill("84");
     await page.getByLabel("Activity level").selectOption("very_active");
@@ -51,7 +50,6 @@ test.describe("Journey 07: Profile, Security, and Notification Settings", () => 
 
     // 1. Visit /profile
     await page.goto("/profile");
-    await page.waitForLoadState("networkidle");
 
     // 2. Change password via security card inputs
     await page.locator("#oldPassword").fill(originalPassword);
@@ -79,6 +77,44 @@ test.describe("Journey 07: Profile, Security, and Notification Settings", () => 
     await loginViaUI(page, user.email, originalPassword);
     const errorBanner = page.locator('[data-testid="auth-error-banner"]');
     await expect(errorBanner).toBeVisible({ timeout: 10_000 });
+  });
+
+  test("snooze and dismiss work from the bell without navigating away", async ({ page, context, baseURL }) => {
+    const { user, accessToken, refreshToken } = await ctx.createTestUser({ hasProfile: true });
+    await setAuthCookies(context, baseURL!, accessToken, refreshToken);
+    const row = await Notification.create({
+      user: user._id, type: "custom", title: "My reminder", body: "Review your progress", destinationUrl: "/water",
+    });
+    for (const action of ["Snooze 30 min", "Dismiss"]) {
+      await page.goto("/profile");
+      await page.getByRole("button", { name: "Open notifications center" }).click();
+      const updated = page.waitForResponse(r => r.url().endsWith("/notifications/" + row.id) && r.request().method() === "PATCH");
+      await page.getByRole("menuitem", { name: action, exact: true }).click();
+      expect((await updated).ok()).toBe(true);
+      await expect(page).toHaveURL(/\/profile$/);
+      const entry = await Notification.findById(row.id);
+      if (action === "Dismiss") {
+        expect(entry?.dismissedAt).toBeTruthy();
+      } else {
+        expect(entry?.snoozedUntil?.getTime()).toBeGreaterThan(Date.now());
+        await Notification.updateOne({ _id: row.id }, { snoozedUntil: new Date(0) });
+      }
+    }
+  });
+
+  test("persists a separate weekly email choice without enabling daily nudges", async ({ page, context, baseURL }) => {
+    const { accessToken, refreshToken } = await ctx.createTestUser({ hasProfile: true });
+    await setAuthCookies(context, baseURL!, accessToken, refreshToken);
+    await page.goto("/profile#notifications");
+    const card = page.locator("#notifications");
+    await card.getByLabel("Wellness Emails", { exact: true }).check();
+    await card.getByLabel("Monday recap", { exact: true }).check();
+    const saved = page.waitForResponse(r => r.url().endsWith("/notifications/preferences") && r.request().method() === "PATCH");
+    await card.getByRole("button", { name: "Save Settings" }).click();
+    expect((await saved).ok()).toBe(true);
+    await page.reload();
+    await expect(card.getByLabel("Monday recap", { exact: true })).toBeChecked();
+    await expect(card.locator("#proactive-toggle")).not.toBeChecked();
   });
 
   test("can save notification preferences and mark notifications as read", async ({ context, baseURL }) => {

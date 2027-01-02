@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { cn } from "cn";
 
 export interface NotificationItem {
@@ -57,11 +58,16 @@ export function NotificationBell() {
       }
     };
 
-    void load();
-    const interval = setInterval(load, 30000);
+    const refresh = () => { if (!document.hidden) void load(); };
+    refresh();
+    window.addEventListener("fitpro:preferences", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const interval = setInterval(refresh, 30000);
     return () => {
       active = false;
       clearInterval(interval);
+      window.removeEventListener("fitpro:preferences", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
 
@@ -80,6 +86,21 @@ export function NotificationBell() {
       // Quiet fallback
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleAction = async (item: NotificationItem, action: "snooze" | "dismiss") => {
+    try {
+      const response = await fetch(`/api/notifications/${item._id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!response.ok) throw new Error();
+      setNotifications(prev => prev.filter(n => n._id !== item._id));
+      if (!item.readAt) setUnreadCount(count => Math.max(0, count - 1));
+      toast.success(action === "snooze" ? "Hidden from your inbox for 30 minutes" : "Notification dismissed");
+    } catch {
+      toast.error("Couldn’t update this notification. Try again.");
     }
   };
 
@@ -188,8 +209,8 @@ export function NotificationBell() {
             </div>
           ) : (
             notifications.map((item) => (
-              <div
-                key={item._id}
+              <div key={item._id}>
+              <DropdownMenuItem
                 onClick={() => handleNotificationClick(item)}
                 className={cn(
                   "p-3 flex items-start gap-3 cursor-pointer transition-colors hover:bg-muted/40",
@@ -214,13 +235,24 @@ export function NotificationBell() {
                       {formatNotificationTime(item.createdAt)}
                     </div>
                   </div>
-                  <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
+                  <p className="text-[11px] text-muted-foreground whitespace-normal leading-relaxed">
                     {item.body}
                   </p>
                 </div>
                 {!item.readAt && (
                   <span className="size-2 rounded-full bg-emerald-400 shrink-0 mt-1.5 shadow-xs shadow-emerald-400/50" />
                 )}
+              </DropdownMenuItem>
+              <div className="flex items-center gap-1 pb-2 pl-12">
+                <DropdownMenuItem className="cursor-pointer text-xs text-muted-foreground"
+                  onClick={() => void handleAction(item, "snooze")}>
+                  Snooze 30 min
+                </DropdownMenuItem>
+                <DropdownMenuItem className="cursor-pointer text-xs text-muted-foreground"
+                  onClick={() => void handleAction(item, "dismiss")}>
+                  Dismiss
+                </DropdownMenuItem>
+              </div>
               </div>
             ))
           )}

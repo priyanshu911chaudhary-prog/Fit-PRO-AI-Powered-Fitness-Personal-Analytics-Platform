@@ -22,6 +22,8 @@ import { cn } from "cn";
 
 interface NotificationPreferencesState {
   timezone: string;
+  weeklyDigest: boolean;
+  preferredChannel: "all" | "email" | "push";
   proactiveNudgesEnabled: boolean;
   achievementsEnabled: boolean;
   categories: {
@@ -60,6 +62,8 @@ const COMMON_TIMEZONES = [
 export function ProfileNotificationSettingsCard() {
   const [prefs, setPrefs] = useState<NotificationPreferencesState>({
     timezone: "Asia/Kolkata",
+    weeklyDigest: false,
+    preferredChannel: "all",
     proactiveNudgesEnabled: false,
     achievementsEnabled: true,
     categories: { hydration: true, workout: true, nutrition: true },
@@ -225,6 +229,7 @@ export function ProfileNotificationSettingsCard() {
       });
 
       if (res.ok) {
+        window.dispatchEvent(new Event("fitpro:preferences"));
         toast.success("Notification preferences saved successfully!");
       } else {
         const errorJson = await res.json().catch(() => ({}));
@@ -506,16 +511,42 @@ export function ProfileNotificationSettingsCard() {
               </div>
               <input
                 type="checkbox"
+                aria-label="Wellness Emails"
                 checked={prefs.channels.email}
                 onChange={(e) =>
                   setPrefs({
                     ...prefs,
+                    weeklyDigest: e.target.checked && prefs.weeklyDigest,
                     channels: { ...prefs.channels, email: e.target.checked },
                   })
                 }
                 className="size-4 rounded border-border accent-emerald-500 cursor-pointer"
               />
             </div>
+
+            <div className="space-y-2 rounded-xl border border-border/60 bg-card/60 p-3.5">
+              <label className="flex items-center justify-between text-xs font-bold">
+                Monday recap
+                <input type="checkbox" className="size-4 accent-emerald-600"
+                  disabled={!prefs.channels.email}
+                  checked={prefs.weeklyDigest ?? false}
+                  onChange={e => setPrefs({ ...prefs, weeklyDigest: e.target.checked })} />
+              </label>
+              <p className="text-xs text-muted-foreground">
+                {prefs.channels.email ? "Get last week’s totals for your enabled topics by email at your local check-in time. Replaces Monday’s reminder. Empty weeks are skipped." : "Enable wellness emails to get a private weekly summary."}
+              </p>
+            </div>
+            {prefs.channels.email && prefs.channels.push && (
+              <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                Reminders and achievements
+                <select className="rounded-lg border bg-card p-2" value={prefs.preferredChannel ?? "all"}
+                  onChange={e => setPrefs({ ...prefs, preferredChannel: e.target.value as NotificationPreferencesState["preferredChannel"] })}>
+                  <option value="all">Both channels</option>
+                  <option value="push">Browser push only</option>
+                  <option value="email">Email only</option>
+                </select>
+              </label>
+            )}
 
             {/* Push channel */}
             <div className="p-3.5 rounded-xl border border-border/60 bg-card/60 flex flex-col justify-between space-y-2">
@@ -563,7 +594,7 @@ export function ProfileNotificationSettingsCard() {
         <div className="p-3 rounded-lg border border-border/40 bg-muted/10 flex items-start gap-2.5 text-xs text-muted-foreground">
           <Info className="size-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
           <p>
-            External channels (Email and Browser Push) strictly respect your quiet hours and are capped at a maximum of 2 external nudges per day to prevent spam.
+            Up to one check-in and one achievement each day. Choosing both channels delivers each on both. Quiet hours apply to wellness messages.
           </p>
         </div>
       </CardContent>

@@ -67,10 +67,32 @@ describe("Email Provider — Mailtrap API Transport & Stream Routing", () => {
         mailgenContent: emailVerificationTemplate("<strong>Demo</strong>", link),
       });
       const {text,html} = sendMail.mock.calls[0][0];
+      expect(html).toContain('name="viewport"');
+      expect(html).toContain('role="presentation"');
       expect(html).not.toContain("<strong>Demo</strong>");
       expect(html).toContain("&lt;strong&gt;Demo&lt;/strong&gt;");
       expect(html).toContain(link.replace("&","&amp;"));
       expect(text).toContain(link);
+    });
+
+    it("keeps both wellness controls clickable and rejects unsafe footer URLs", async () => {
+      const sendMail = vi.fn().mockResolvedValue({ messageId: "demo" });
+      vi.spyOn(nodemailer, "createTransport").mockReturnValue({ sendMail } as unknown as ReturnType<typeof nodemailer.createTransport>);
+      vi.spyOn(envModule, "env", "get").mockReturnValue({
+        ...envModule.env, EMAIL_PROVIDER: "mailtrap", MAILTRAP_API_TOKEN: "fixture",
+      });
+      const send = (link: string) => sendEmail({
+        email: "fixture@example.com", subject: "Weekly",
+        mailgenContent: wellnessEmailTemplate("Alex", "Your week", "Day 1\nDay 2",
+          "https://fitpro.local/dashboard", "https://fitpro.local/profile", link),
+      });
+      await send("https://fitpro.local/unsubscribe?x=1&y=2");
+      const { text, html } = sendMail.mock.calls[0][0];
+      expect(html).toContain('href="https://fitpro.local/profile"');
+      expect(html).toContain('href="https://fitpro.local/unsubscribe?x=1&amp;y=2"');
+      expect(text).toContain("unsubscribe?x=1&y=2");
+      await expect(send("data:text/plain,invalid")).rejects.toThrow("Invalid email action URL");
+      expect(sendMail).toHaveBeenCalledTimes(1);
     });
 
     it("rejects non-web action links before sending", async () => {

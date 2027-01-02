@@ -12,6 +12,7 @@ import { WorkoutLog } from "@/models/workoutLog";
 import { WaterLog } from "@/models/waterLog";
 import { CoachConversation } from "@/models/coachConversation";
 import { Notification } from "@/models/notification";
+import { NotificationPreferences } from "@/models/notificationPreferences";
 import { Bmi } from "@/models/bmi";
 import { MealPlan } from "@/models/mealPlan";
 import { WorkoutPlan } from "@/models/workoutPlan";
@@ -167,6 +168,7 @@ export class E2ETestContext {
           WorkoutLog.deleteMany({ user: { $in: this.createdUserIds } }),
           WaterLog.deleteMany({ user: { $in: this.createdUserIds } }),
           CoachConversation.deleteMany({ user: { $in: this.createdUserIds } }),
+          NotificationPreferences.deleteMany({ user: { $in: this.createdUserIds } }),
           Notification.deleteMany({ user: { $in: this.createdUserIds } }),
           MealPlan.deleteMany({ user: { $in: this.createdUserIds } }),
           WorkoutPlan.deleteMany({ user: { $in: this.createdUserIds } }),
