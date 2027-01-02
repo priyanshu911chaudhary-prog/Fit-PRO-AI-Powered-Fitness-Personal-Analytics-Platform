@@ -1,3 +1,4 @@
+import { inboxFilter } from "@/lib/notifications/inbox";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiResponse } from "@/lib/api/api-response";
 import { withAuth } from "@/lib/api/with-auth";
@@ -9,7 +10,7 @@ export const PATCH = withHandler(
   withAuth(async (_req: NextRequest, _ctx: unknown, sessionUser: TokenPayload) => {
     const result = await Notification.updateMany(
       {
-        user: sessionUser.userId,
+        ...await inboxFilter(sessionUser.userId),
         readAt: null,
       },
       {

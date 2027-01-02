@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import * as mail from "@/lib/email";
 import { Queue, Worker } from "bullmq";
 import { notificationProcessor } from "@/workers/processors/notification.processor";
 import { NOTIFICATION_JOBS } from "@/lib/queues/definitions";
@@ -263,6 +264,78 @@ describe("Smart Fitness Nudge Engine — Integration Tests", () => {
     const updatedOutbox = await NotificationOutbox.findById(outbox._id);
     expect(updatedOutbox?.status).toBe("suppressed");
     expect(updatedOutbox?.lastError).toContain("disabled by user");
+  });
+
+  it("delivers only once under contention, recovers expired leases and suppresses stale nudges", async () => {
+    const user = testUserId;
+    await NotificationPreferences.updateOne({ user }, { "channels.email": true });
+    const send = vi.spyOn(mail, "sendEmail").mockResolvedValue({ success: true });
+    try {
+      const make = async (type: "custom" | "hydration_nudge") => {
+        const n = await Notification.create({ user, type, category: "hydration", title: "Test", body: "Test",
+          metadata: { localDate: "2000-01-01" } });
+        return NotificationOutbox.create({ user, notification: n._id, channel: "email" });
+      };
+      const row = await make("custom");
+      await Promise.all(Array.from({ length: 8 }, () => NotificationService.deliverOutboxRecord(row.id)));
+      console.log("Provider calls for eight workers", send.mock.calls.length);
+      expect(send).toHaveBeenCalledTimes(1);
+      const abandoned = await make("custom");
+      await NotificationOutbox.updateOne({ _id: abandoned._id }, { status: "processing", nextAttemptAt: new Date(0) });
+      await NotificationService.deliverOutboxRecord(abandoned.id);
+      expect(send).toHaveBeenCalledTimes(2);
+      const stale = await make("hydration_nudge");
+      await NotificationService.deliverOutboxRecord(stale.id);
+      expect((await NotificationOutbox.findById(stale.id))?.status).toBe("suppressed");
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  it("chooses the preferred channel and drops a reminder once the goal is reached", async () => {
+    const user = testUserId;
+    await NotificationPreferences.updateOne({ user }, {
+      timezone: "UTC", proactiveNudgesEnabled: true, "channels.inApp": false, "channels.push": true,
+      "channels.email": true, preferredChannel: "email", weeklyDigest: false,
+    });
+    const n = await NotificationService.evaluateUserCheckIn(user.toString());
+    expect(n?.type).toBe("hydration_nudge");
+    expect(n?.inboxVisible).toBe(false);
+    const rows = await NotificationOutbox.find({ user });
+    expect(rows.map(r => r.channel)).toEqual(["email"]);
+    await WaterLog.collection.insertOne({ user, date: new Date(), amountMl: 4000 });
+    await NotificationService.deliverOutboxRecord(rows[0].id);
+    expect((await NotificationOutbox.findById(rows[0].id))?.status).toBe("suppressed");
+  });
+
+  it("uses Monday local time for one email-only recap, respects disabled categories and opt-out", async () => {
+    const user = testUserId;
+    await NotificationPreferences.updateOne({ user }, {
+      timezone: "Asia/Kolkata", weeklyDigest: true, proactiveNudgesEnabled: false, "channels.email": true, "channels.push": true,
+      "categories.nutrition": false, "categories.workout": false,
+    });
+    const previousSunday = new Date("2026-10-25T12:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-10-25T20:00:00Z"));
+      const run = () => NotificationService.evaluateUserCheckIn(user.toString());
+      expect(await run()).toBeNull();
+      await WaterLog.collection.insertOne({ user, date: previousSunday, amountMl: 800 });
+      await Promise.all([run(), run()]);
+      const n = await Notification.findOne({ user, type: "weekly_digest" });
+      expect(n?.body).toContain("2026-10-19");
+      expect(n?.body).toContain("800");
+      expect(n?.body).not.toMatch(/protein|workout/i);
+      expect(n?.inboxVisible).toBe(false);
+      const rows = await NotificationOutbox.find({ user });
+      expect(rows.map(r => r.channel)).toEqual(["email"]);
+      await NotificationPreferences.updateOne({ user }, { weeklyDigest: false });
+      await NotificationService.deliverOutboxRecord(rows[0].id);
+      expect((await NotificationOutbox.findById(rows[0].id))?.status).toBe("suppressed");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("recovers and re-enqueues pending outbox items via recoverPendingOutbox", async () => {

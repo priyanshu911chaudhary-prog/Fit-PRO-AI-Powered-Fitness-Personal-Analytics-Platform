@@ -3,6 +3,8 @@ import mongoose, { Document, Model, Schema } from "mongoose";
 export interface INotificationPreferences extends Document {
   user: mongoose.Types.ObjectId;
   timezone: string;
+  weeklyDigest: boolean;
+  preferredChannel: "all" | "email" | "push";
   proactiveNudgesEnabled: boolean;
   achievementsEnabled: boolean;
   categories: {
@@ -41,6 +43,8 @@ const notificationPreferencesSchema = new Schema<INotificationPreferences>(
       default: "Asia/Kolkata",
       trim: true,
     },
+    weeklyDigest: { type: Boolean, default: false },
+    preferredChannel: { type: String, enum: ["all", "email", "push"], default: "all" },
     proactiveNudgesEnabled: {
       type: Boolean,
       default: false, // Conservative default: off until user opts in
@@ -101,6 +105,8 @@ export async function getOrCreateNotificationPreferences(
   }
   return prefs;
 }
+
+notificationPreferencesSchema.index({ weeklyDigest: 1, nextCheckInAt: 1 }, { partialFilterExpression: { weeklyDigest: true } });
 
 export const NotificationPreferences: Model<INotificationPreferences> =
   mongoose.models.NotificationPreferences ||

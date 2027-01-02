@@ -1,3 +1,4 @@
+import { inboxFilter } from "@/lib/notifications/inbox";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiResponse } from "@/lib/api/api-response";
 import { withAuth } from "@/lib/api/with-auth";
@@ -13,12 +14,8 @@ export const GET = withHandler(
     const unreadOnly = url.searchParams.get("unreadOnly") === "true";
     const skip = (page - 1) * limit;
 
-    const filter: Record<string, unknown> = {
-      user: sessionUser.userId,
-    };
-    if (unreadOnly) {
-      filter.readAt = null;
-    }
+    const visible = await inboxFilter(sessionUser.userId);
+    const filter = unreadOnly ? { ...visible, readAt: null } : visible;
 
     const [notifications, total, unreadCount] = await Promise.all([
       Notification.find(filter)
@@ -27,7 +24,7 @@ export const GET = withHandler(
         .limit(limit)
         .lean(),
       Notification.countDocuments(filter),
-      Notification.countDocuments({ user: sessionUser.userId, readAt: null }),
+      Notification.countDocuments({ ...visible, readAt: null }),
     ]);
 
     return NextResponse.json(
@@ -41,7 +38,7 @@ export const GET = withHandler(
           pages: Math.ceil(total / limit) || 1,
         },
       }),
-      { status: 200 }
+      { status: 200, headers: { "Cache-Control": "private, no-store" } }
     );
   })
 );

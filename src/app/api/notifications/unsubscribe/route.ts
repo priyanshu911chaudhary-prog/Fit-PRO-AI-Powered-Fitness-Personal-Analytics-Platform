@@ -87,7 +87,7 @@ export const GET = withHandler(async (req: NextRequest) => {
   // Atomically update user notification preferences
   await NotificationPreferences.updateOne(
     { user: userId },
-    { $set: { "channels.email": false } }
+    { $set: { "channels.email": false, weeklyDigest: false } }
   );
 
   logger.info("User unsubscribed from wellness emails via unauthenticated token", {
@@ -144,7 +144,7 @@ export const POST = withHandler(async (req: NextRequest) => {
 
   await NotificationPreferences.updateOne(
     { user: userId },
-    { $set: { "channels.email": false } }
+    { $set: { "channels.email": false, weeklyDigest: false } }
   );
 
   logger.info("User unsubscribed from wellness emails via POST token", {

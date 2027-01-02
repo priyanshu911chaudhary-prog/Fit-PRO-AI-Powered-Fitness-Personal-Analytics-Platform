@@ -94,6 +94,19 @@ describe("Notification Rules Engine — Unit Tests", () => {
       },
     };
 
+    it("rotates eligible reminders and respects a recently dismissed topic", () => {
+      const recentCategories: string[] = [];
+      for (let i = 0; i < 9; i++) {
+        const input = { ...baseInput, recentCategories };
+        const suggestion = evaluateDailyCheckIn(input)!;
+        recentCategories.unshift(suggestion.category);
+      }
+      console.log("Nine eligible days", recentCategories.join(","));
+      expect(new Set(recentCategories).size).toBe(3);
+      const input = { ...baseInput, dismissedCategories: ["hydration"] };
+      expect(evaluateDailyCheckIn(input)?.category).toBe("workout");
+    });
+
     it("returns null if proactive nudges are disabled", () => {
       const input = {
         ...baseInput,

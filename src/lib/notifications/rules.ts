@@ -13,6 +13,8 @@ export const MAX_ACHIEVEMENTS_PER_LOCAL_DAY = 1;
 export const MAX_EXTERNAL_NOTIFICATIONS_PER_LOCAL_DAY = 2;
 
 export interface DailyCheckInEvaluationInput {
+  recentCategories?: readonly string[];
+  dismissedCategories?: readonly string[];
   userId: string;
   localDate: string; // YYYY-MM-DD
   currentTime: string; // HH:mm
@@ -208,7 +210,7 @@ export function calculateNextCheckInTime(
 
 /**
  * Evaluates the Smart Daily Check-In rules for a user at their scheduled time.
- * Returns at most one primary nudge according to strict priority or null if no message.
+ * Returns at most one primary nudge based on recent history or null if no message.
  */
 export function evaluateDailyCheckIn(
   input: DailyCheckInEvaluationInput
@@ -234,13 +236,14 @@ export function evaluateDailyCheckIn(
   const { loggedWaterMl, loggedProteinGrams, mealCount, hasQualifyingWorkoutToday, hasWorkoutScheduledToday } = activity;
   const { dailyHydrationTarget, dailyProteinTarget } = targets;
 
-  // Priority 1: Hydration
+  const choices: ProposedNotification[] = [];
+  // Cold-start order breaks ties.
   if (
     preferences.categories.hydration !== false &&
     dailyHydrationTarget > 0 &&
     loggedWaterMl < dailyHydrationTarget * DAILY_CHECKIN_HYDRATION_THRESHOLD
   ) {
-    return {
+    choices.push({
       type: "hydration_nudge",
       category: "hydration",
       title: "Hydration Check-in",
@@ -252,7 +255,7 @@ export function evaluateDailyCheckIn(
         targetValue: dailyHydrationTarget,
         localDate,
       },
-    };
+    });
   }
 
   // Priority 2: Workout
@@ -261,7 +264,7 @@ export function evaluateDailyCheckIn(
     hasWorkoutScheduledToday &&
     !hasQualifyingWorkoutToday
   ) {
-    return {
+    choices.push({
       type: "workout_nudge",
       category: "workout",
       title: "Workout Reminder",
@@ -272,7 +275,7 @@ export function evaluateDailyCheckIn(
         intent: "adjust-workout",
         localDate,
       },
-    };
+    });
   }
 
   // Priority 3: Nutrition
@@ -282,7 +285,7 @@ export function evaluateDailyCheckIn(
     mealCount >= 1 &&
     loggedProteinGrams < dailyProteinTarget * DAILY_CHECKIN_PROTEIN_THRESHOLD
   ) {
-    return {
+    choices.push({
       type: "nutrition_nudge",
       category: "nutrition",
       title: "Nutrition Check-in",
@@ -295,11 +298,18 @@ export function evaluateDailyCheckIn(
         targetValue: dailyProteinTarget,
         localDate,
       },
-    };
+    });
   }
 
-  // Priority 4: No meaningful action needed
-  return null;
+  // Prefer the least recently suggested eligible topic. A dismissal
+  // deprioritizes that topic without changing the user's saved settings.
+  const rank = ({ category }: ProposedNotification) => {
+    if (input.dismissedCategories?.includes(category)) return -1;
+    const position = input.recentCategories?.indexOf(category) ?? -1;
+    return position < 0 ? Infinity : position;
+  };
+  return choices.reduce<ProposedNotification | null>((best, choice) =>
+    !best || rank(choice) > rank(best) ? choice : best, null);
 }
 
 export interface ActivityAchievementInput {

@@ -280,7 +280,7 @@ export async function enqueueNotificationDelivery(params: {
     await queue.add(
       NOTIFICATION_JOBS.DELIVER_NOTIFICATION,
       params,
-      { jobId: `delivery-${params.outboxId}` }
+      { jobId: `delivery-${params.outboxId}`, removeOnComplete: true, removeOnFail: true }
     );
     return { enqueued: true };
   } catch (error) {

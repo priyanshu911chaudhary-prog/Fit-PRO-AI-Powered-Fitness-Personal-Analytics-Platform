@@ -49,15 +49,13 @@ export async function notificationProcessor(job: Job): Promise<unknown> {
 
         // 1. Query users whose nextCheckInAt is due (indexed compound query)
         const dueUsers = await NotificationPreferences.find({
-          proactiveNudgesEnabled: true,
-          $or: [
-            { nextCheckInAt: { $lte: now } },
-            { nextCheckInAt: null },
-            { nextCheckInAt: { $exists: false } },
+          $and: [
+            { $or: [{ proactiveNudgesEnabled: true }, { weeklyDigest: true, "channels.email": true }] },
+            { $or: [{ nextCheckInAt: { $lte: now } }, { nextCheckInAt: null }] },
           ],
         })
           .sort({ nextCheckInAt: 1 })
-          .select("user timezone checkInTime quietHours nextCheckInAt lastCheckInDate")
+          .select("user proactiveNudgesEnabled timezone checkInTime quietHours nextCheckInAt lastCheckInDate")
           .limit(batchSize);
 
         let enqueuedCount = 0;
@@ -80,55 +78,29 @@ export async function notificationProcessor(job: Job): Promise<unknown> {
             new Date(now.getTime() + 60 * 1000)
           );
 
-          // Optimistically advance nextCheckInAt atomically to prevent duplicate workers
-          const updateResult = await NotificationPreferences.updateOne(
-            { _id: pref._id, nextCheckInAt: pref.nextCheckInAt },
+          const missed = now.getTime() - nextDue.getTime() > 60 * 60 * 1000;
+          const scheduledToday = pref.proactiveNudgesEnabled || new Date(localDate).getUTCDay() === 1;
+          if (isDue && scheduledToday && !missed && !isQuietHours(localTime, pref.quietHours)) {
+            try {
+              // Duplicate producers share a job ID and the durable daily claim.
+              // Keep this row due until Redis acknowledges the job.
+              await queue.add(
+                NOTIFICATION_JOBS.EVALUATE_USER_CHECKIN,
+                { userId: pref.user.toString(), localDate },
+                { jobId: `checkin-${pref.user}-${localDate}`, removeOnComplete: true },
+              );
+              enqueuedCount++;
+            } catch {
+              logger.warn("Wellness queue unavailable, leaving check-in due", { event: "checkin.enqueue.failed" });
+              continue;
+            }
+          } else if (missed) {
+            logger.warn("Wellness check-in missed during downtime", { event: "checkin.missed" });
+          }
+          await NotificationPreferences.updateOne(
+            { _id: pref._id, nextCheckInAt: pref.nextCheckInAt ?? null },
             { $set: { nextCheckInAt: tomorrowCheckIn, lastCheckInDate: localDate } }
           );
-
-          if (updateResult.modifiedCount === 0 && pref.nextCheckInAt) {
-            // Already advanced by another concurrent worker
-            continue;
-          }
-
-          if (!isDue) {
-            continue;
-          }
-
-          // Check if check-in was missed due to prolonged downtime (>60 min late)
-          const isMissedOutage = now.getTime() - nextDue.getTime() > 60 * 60 * 1000;
-          if (isMissedOutage) {
-            logger.warn("Scheduled wellness check missed due to prolonged worker downtime; advancing without sending", {
-              userId: pref.user.toString(),
-              localDate,
-              nextDue: nextDue.toISOString(),
-            });
-            continue;
-          }
-
-          // Check quiet hours
-          if (isQuietHours(localTime, pref.quietHours)) {
-            logger.info("User in quiet hours during due check-in; skipping check-in", {
-              userId: pref.user.toString(),
-              localTime,
-            });
-            continue;
-          }
-
-          const deterministicJobId = `checkin-${pref.user.toString()}-${localDate}`;
-          try {
-            await queue.add(
-              NOTIFICATION_JOBS.EVALUATE_USER_CHECKIN,
-              { userId: pref.user.toString() },
-              {
-                jobId: deterministicJobId,
-                removeOnComplete: true,
-              }
-            );
-            enqueuedCount += 1;
-          } catch {
-            // Deduplicated or already in queue
-          }
         }
 
         return { checkedUsers: dueUsers.length, enqueuedCount };
@@ -136,7 +108,7 @@ export async function notificationProcessor(job: Job): Promise<unknown> {
 
       case NOTIFICATION_JOBS.EVALUATE_USER_CHECKIN: {
         const data = job.data as EvaluateUserCheckinJobPayload;
-        const result = await NotificationService.evaluateUserCheckIn(data.userId);
+        const result = await NotificationService.evaluateUserCheckIn(data.userId, data.localDate);
         return {
           evaluated: true,
           createdNotificationId: result?._id?.toString() || null,

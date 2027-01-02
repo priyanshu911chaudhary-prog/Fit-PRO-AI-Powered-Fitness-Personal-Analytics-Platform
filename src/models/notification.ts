@@ -7,6 +7,7 @@ export type NotificationType =
   | "hydration_goal"
   | "protein_goal"
   | "workout_progress"
+  | "weekly_digest"
   | "custom";
 
 export type NotificationCategory = "hydration" | "workout" | "nutrition" | "general";
@@ -20,6 +21,9 @@ export interface INotification extends Document {
   destinationUrl: string;
   metadata?: Record<string, unknown>;
   dedupeKey?: string;
+  inboxVisible: boolean;
+  dismissedAt?: Date | null;
+  snoozedUntil?: Date | null;
   readAt?: Date | null;
   clickedAt?: Date | null;
   expiresAt?: Date | null;
@@ -73,6 +77,9 @@ const notificationSchema = new Schema<INotification>(
       sparse: true,
       index: true,
     },
+    inboxVisible: { type: Boolean, default: true },
+    dismissedAt: Date,
+    snoozedUntil: Date,
     readAt: {
       type: Date,
       default: null,

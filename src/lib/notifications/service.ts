@@ -9,12 +9,11 @@ import { User } from "@/models/user";
 import { WaterLog } from "@/models/waterLog";
 import { MealLog } from "@/models/mealLog";
 import { WorkoutLog } from "@/models/workoutLog";
-import { WorkoutPlan } from "@/models/workoutPlan";
+import { categoryMask, dailyPrompt, deliveryChannels, weeklyPrompt } from "./engagement";
 import { resolveUserTargets } from "@/lib/leaderboard/targets";
 import { isQualifyingWorkout } from "@/lib/leaderboard/scoring";
 import { formatInTimezone, getDayBoundsInTimezone } from "@/lib/timezone";
 import {
-  evaluateDailyCheckIn,
   evaluateActivityAchievement,
   formatLocalTime,
   getLocalWeekday,
@@ -144,28 +143,31 @@ export class NotificationService {
   /**
    * Evaluates the scheduled daily check-in for a single user at their scheduled time.
    */
-  static async evaluateUserCheckIn(userId: string): Promise<INotification | null> {
+  static async evaluateUserCheckIn(userId: string, scheduledDate?: string): Promise<INotification | null> {
     const preferences = await getOrCreateNotificationPreferences(userId);
-    if (!preferences.proactiveNudgesEnabled) {
-      return null;
-    }
-
     const timezone = preferences.timezone || "Asia/Kolkata";
     const now = new Date();
     const localDate = formatInTimezone(now, timezone);
     const currentTime = formatLocalTime(now, timezone);
 
+    if (scheduledDate && scheduledDate !== localDate) return null;
     // Check quiet hours
     if (isQuietHours(currentTime, preferences.quietHours)) {
       logger.info("User in quiet hours; skipping daily check-in", { userId, currentTime });
       return null;
     }
 
+    const digest = preferences.weeklyDigest && preferences.channels.email && getLocalWeekday(now, timezone) === "monday";
+    const recap = digest ? await weeklyPrompt(userId, preferences, localDate) : null;
+    const proposed = recap ?? (preferences.proactiveNudgesEnabled ? await dailyPrompt(userId, preferences, now) : null);
+    if (!proposed) return null;
+
     // Check if user already received a check-in today (concurrency defense via unique claim)
     const checkInClaim = await claimNotificationSlot({
       userId,
       localDate,
       claimType: "checkin",
+      achievementKey: proposed.dedupeKey,
       maxSlots: MAX_PROACTIVE_CHECKINS_PER_LOCAL_DAY,
     });
 
@@ -174,89 +176,6 @@ export class NotificationService {
         userId,
         localDate,
       });
-      return null;
-    }
-
-    const existingCheckIn = await Notification.findOne({
-      user: userId,
-      dedupeKey: `${userId}:daily_checkin:${localDate}`,
-    });
-    if (existingCheckIn) {
-      return null;
-    }
-
-    const targets = await resolveUserTargets(userId);
-    const { startOfDay, endOfDay } = getDayBoundsInTimezone(timezone);
-
-    // Fetch activity for localDate
-    const [waterLogs, mealLogs, workoutLogs, activePlan] = await Promise.all([
-      WaterLog.find({
-        user: userId,
-        date: { $gte: startOfDay, $lte: endOfDay },
-      }).select("amountMl date"),
-      MealLog.find({
-        user: userId,
-        consumedDate: localDate,
-      }).select("totalProtein"),
-      WorkoutLog.find({
-        user: userId,
-        date: localDate,
-      }),
-      WorkoutPlan.findOne({
-        user: userId,
-        isActive: true,
-      }),
-    ]);
-
-    const loggedWaterMl = waterLogs
-      .filter((w) => formatInTimezone(w.date, timezone) === localDate)
-      .reduce((sum, w) => sum + (Number(w.amountMl) || 0), 0);
-
-    const loggedProteinGrams = mealLogs.reduce(
-      (sum, m) => sum + (Number(m.totalProtein) || 0),
-      0
-    );
-    const mealCount = mealLogs.length;
-
-    const hasQualifyingWorkoutToday = workoutLogs.some((w) => isQualifyingWorkout(w));
-
-    // Check scheduled workout in active plan for today's weekday
-    const currentWeekday = getLocalWeekday(now, timezone);
-    let hasWorkoutScheduledToday = false;
-    if (activePlan && Array.isArray(activePlan.schedule)) {
-      const scheduledDay = activePlan.schedule.find(
-        (s) => s.day?.toLowerCase() === currentWeekday
-      );
-      if (scheduledDay && Array.isArray(scheduledDay.exercises) && scheduledDay.exercises.length > 0) {
-        hasWorkoutScheduledToday = true;
-      }
-    }
-
-    const proposed = evaluateDailyCheckIn({
-      userId,
-      localDate,
-      currentTime,
-      timezone,
-      preferences: {
-        proactiveNudgesEnabled: preferences.proactiveNudgesEnabled,
-        categories: preferences.categories,
-        quietHours: preferences.quietHours,
-      },
-      targets,
-      activity: {
-        loggedWaterMl,
-        loggedProteinGrams,
-        mealCount,
-        hasQualifyingWorkoutToday,
-        hasWorkoutScheduledToday,
-      },
-      todayNotificationCounts: {
-        proactiveCheckIns: 0,
-        externalDeliveries: 0,
-      },
-    });
-
-    if (!proposed) {
       return null;
     }
 
@@ -272,11 +191,16 @@ export class NotificationService {
     preferences: INotificationPreferences,
     localDate: string
   ): Promise<INotification | null> {
+    const digest = proposed.type === "weekly_digest";
+    const inboxVisible = !digest && preferences.channels.inApp;
+    const channelsToDeliver = deliveryChannels(preferences, digest);
+    if (!inboxVisible && !channelsToDeliver.length) return null;
     let notification: INotification;
 
     try {
       notification = await Notification.create({
         user: userId,
+        inboxVisible,
         type: proposed.type,
         category: proposed.category,
         title: proposed.title,
@@ -289,19 +213,15 @@ export class NotificationService {
     } catch (err: unknown) {
       const mongoError = err as { code?: number };
       if (mongoError?.code === 11000) {
-        // Duplicate key: notification was already created by concurrent worker
-        logger.info("Notification deduplicated via unique constraint", {
-          dedupeKey: proposed.dedupeKey,
-        });
-        return null;
+        // Resume a check-in interrupted between the notification and outbox writes.
+        if (!digest && !proposed.type.endsWith("_nudge")) return null;
+        const prior = await Notification.findOne({ user: userId, dedupeKey: proposed.dedupeKey });
+        if (!prior) throw err;
+        notification = prior;
+      } else {
+        throw err;
       }
-      throw err;
     }
-
-    // Evaluate external channels (Email, Push)
-    const channelsToDeliver: ("email" | "push")[] = [];
-    if (preferences.channels.push) channelsToDeliver.push("push");
-    if (preferences.channels.email) channelsToDeliver.push("email");
 
     if (channelsToDeliver.length === 0) {
       return notification;
@@ -326,13 +246,12 @@ export class NotificationService {
 
     for (const channel of channelsToDeliver) {
       try {
-        const outbox = await NotificationOutbox.create({
-          notification: notification._id,
-          user: userId,
-          channel,
-          status: "pending",
-        });
-
+        const outbox = await NotificationOutbox.findOneAndUpdate(
+          { notification: notification._id, channel },
+          { $setOnInsert: { user: userId, status: "pending", nextAttemptAt: new Date() } },
+          { upsert: true, returnDocument: "after" }
+        );
+        if (outbox.status !== "pending") continue;
         await enqueueNotificationDelivery({
           outboxId: outbox._id.toString(),
           notificationId: notification._id.toString(),
@@ -345,6 +264,7 @@ export class NotificationService {
           channel,
           error: error instanceof Error ? error.message : String(error),
         });
+        throw error;
       }
     }
 
@@ -355,14 +275,20 @@ export class NotificationService {
    * Executes channel delivery for a NotificationOutbox record.
    */
   static async deliverOutboxRecord(outboxId: string): Promise<boolean> {
-    const outbox = await NotificationOutbox.findById(outboxId);
-    if (!outbox || outbox.status === "sent" || outbox.status === "suppressed") {
-      return true;
-    }
-
-    const notification = await Notification.findById(outbox.notification);
+    // nextAttemptAt doubles as the lease. A stale worker cannot save over a newer claim.
+    const now = new Date();
+    const lease = new Date(now.getTime() + 5 * 60_000);
+    const outbox = await NotificationOutbox.findOneAndUpdate(
+      { _id: outboxId, status: { $in: ["pending", "failed", "processing"] },
+        nextAttemptAt: { $lte: now }, attempts: { $lt: 5 } },
+      { $set: { status: "processing", nextAttemptAt: lease } },
+      { returnDocument: "after" }
+    );
+    if (!outbox) return true;
+    outbox.$where = { status: "processing", nextAttemptAt: lease };
+    const notification = await Notification.findOne({ _id: outbox.notification, user: outbox.user });
     if (!notification) {
-      outbox.status = "failed";
+      outbox.status = "suppressed";
       outbox.lastError = "Notification document not found";
       await outbox.save();
       return false;
@@ -370,24 +296,16 @@ export class NotificationService {
 
     const user = await User.findById(outbox.user);
     if (!user) {
-      outbox.status = "failed";
+      outbox.status = "suppressed";
       outbox.lastError = "User not found";
       await outbox.save();
       return false;
     }
 
-    // Verify preferences haven't been revoked
     const preferences = await getOrCreateNotificationPreferences(outbox.user);
-    if (
-      (outbox.channel === "push" && !preferences.channels.push) ||
-      (outbox.channel === "email" && !preferences.channels.email)
-    ) {
-      outbox.status = "suppressed";
-      outbox.lastError = `Channel ${outbox.channel} was disabled by user`;
-      await outbox.save();
-      return true;
-    }
-
+    const digest = notification.type === "weekly_digest";
+    const nudge = notification.type.endsWith("_nudge");
+    const today = formatInTimezone(now, preferences.timezone);
     // Verify category hasn't been disabled
     const categoryKey = notification.category as "hydration" | "workout" | "nutrition";
     if (categoryKey && preferences.categories && preferences.categories[categoryKey] === false) {
@@ -405,20 +323,41 @@ export class NotificationService {
       return true;
     }
 
+    const inactive = notification.dismissedAt || notification.clickedAt ||
+      (notification.expiresAt && notification.expiresAt <= now) ||
+      !deliveryChannels(preferences, digest).includes(outbox.channel) ||
+      (digest && (!preferences.weeklyDigest || !user.isVerified ||
+        notification.metadata?.categoryMask !== categoryMask(preferences))) ||
+      ((digest || nudge) && notification.metadata?.localDate !== today) ||
+      (!digest && !nudge && notification.type !== "custom" && !preferences.achievementsEnabled);
+    if (inactive) {
+      outbox.status = "suppressed";
+      outbox.lastError = "Channel disabled by user or notification no longer relevant";
+      await outbox.save();
+      return true;
+    }
+
     // Check quiet hours at delivery time
     const localTime = formatLocalTime(new Date(), preferences.timezone);
-    if (isQuietHours(localTime, preferences.quietHours)) {
-      // Delay delivery until quiet hours end
+    if (isQuietHours(localTime, preferences.quietHours) || (notification.snoozedUntil && notification.snoozedUntil > now)) {
+      outbox.status = "pending";
       outbox.nextAttemptAt = new Date(Date.now() + 15 * 60 * 1000); // Check again in 15m
       await outbox.save();
       return false;
     }
 
-    outbox.status = "processing";
     outbox.attempts += 1;
-    await outbox.save();
-
     try {
+      if (nudge) {
+        const fresh = await dailyPrompt(String(outbox.user), preferences, now, notification.category);
+        if (!fresh || fresh.type !== notification.type) {
+          outbox.status = "suppressed";
+          outbox.lastError = "Reminder no longer applies";
+          await outbox.save();
+          return true;
+        }
+        notification.body = fresh.body;
+      }
       if (outbox.channel === "push") {
         const subscriptions = await PushSubscription.find({ user: outbox.user });
         if (subscriptions.length === 0) {
@@ -452,11 +391,12 @@ export class NotificationService {
           unsubscribeUrl
         );
 
-        await sendEmail({
+        const receipt = await sendEmail({
           email: user.email,
           subject: `Fit-PRO: ${notification.title}`,
           mailgenContent: mailContent,
         });
+        outbox.providerMessageId = receipt.messageId;
       }
 
       outbox.status = "sent";
@@ -464,7 +404,7 @@ export class NotificationService {
       await outbox.save();
       return true;
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
+      const errorMsg = "Notification provider or delivery error";
       outbox.status = "failed";
       outbox.lastError = errorMsg;
       outbox.nextAttemptAt = new Date(Date.now() + Math.min(outbox.attempts * 60 * 1000, 30 * 60 * 1000));
@@ -478,7 +418,7 @@ export class NotificationService {
    */
   static async recoverPendingOutbox(batchSize = 25): Promise<number> {
     const pendingRecords = await NotificationOutbox.find({
-      status: { $in: ["pending", "failed"] },
+      status: { $in: ["pending", "failed", "processing"] },
       attempts: { $lt: 5 },
       nextAttemptAt: { $lte: new Date() },
     })

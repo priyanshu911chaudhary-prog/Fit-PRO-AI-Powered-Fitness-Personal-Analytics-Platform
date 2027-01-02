@@ -43,6 +43,38 @@ describe("Notifications and Push Subscription APIs", () => {
     testUser = { _id: u._id, email: u.email, token };
   });
 
+  it("honors inbox opt-out, permanent external privacy, and snooze across bulk reads", async () => {
+    const user = testUser._id;
+    const headers = { authorization: "Bearer " + testUser.token, "Content-Type": "application/json" };
+    const url = "http://localhost:3000/api/notifications";
+    const list = async () => (await (await getNotificationsHandler(new NextRequest(url, { headers }), {})).json()).data;
+    const prefs = await NotificationPreferences.create({ user, channels: { inApp: false, email: false, push: false } });
+    const row = { user, type: "custom", title: "Week", body: "Details" } as const;
+    const [item, hidden] = await Notification.create([row, { ...row, inboxVisible: false }]);
+    const act = (id: string, action: string) => updateNotificationHandler(new NextRequest(url + "/" + id, {
+      method: "PATCH", headers, body: JSON.stringify({ action }),
+    }), { params: Promise.resolve({ id }) });
+    try {
+      const muted = await list();
+      console.log("Muted inbox count", muted.unreadCount);
+      expect(muted.unreadCount).toBe(0);
+      prefs.channels.inApp = true;
+      await prefs.save();
+      expect((await list()).pagination.total).toBe(1);
+      expect((await act(hidden.id, "dismiss")).status).toBe(404);
+      expect((await act(item.id, "snooze")).status).toBe(200);
+      await readAllNotificationsHandler(new NextRequest(url + "/read-all", { method: "PATCH", headers }), {});
+      expect((await list()).unreadCount).toBe(0);
+      await Notification.updateOne({ _id: item._id }, { snoozedUntil: new Date(0) });
+      expect((await list()).unreadCount).toBe(1);
+      expect((await act(item.id, "dismiss")).status).toBe(200);
+      expect((await list()).pagination.total).toBe(0);
+    } finally {
+      await Notification.deleteMany({ user });
+      await prefs.deleteOne();
+    }
+  });
+
   afterAll(async () => {
     if (testUser) {
       await User.deleteOne({ _id: testUser._id });

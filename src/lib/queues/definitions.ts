@@ -94,6 +94,7 @@ export interface ScheduledWellnessCheckJobPayload {
 }
 
 export interface EvaluateUserCheckinJobPayload {
+  localDate?: string;
   userId: string;
 }
 

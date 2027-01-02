@@ -224,6 +224,37 @@ describe("Notification Engine — End-to-End Processing, Scalability, and Recove
       expect(updatedPrefs?.nextCheckInAt?.getTime()).toBeGreaterThan(Date.now());
     });
 
+    it("keeps Monday recaps due after a queue outage and drops delayed jobs from yesterday", async () => {
+      const user = testUserId;
+      const due = new Date("2026-10-26T12:30:00Z");
+      await NotificationPreferences.updateOne({ user }, {
+        weeklyDigest: true, "channels.email": true, proactiveNudgesEnabled: false, nextCheckInAt: due,
+      });
+      const add = vi.spyOn(getNotificationQueue(), "add").mockRejectedValue(new Error("offline"));
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(due);
+        await notificationProcessor({
+          name: NOTIFICATION_JOBS.SCHEDULED_WELLNESS_CHECK, data: { batchSize: 100 },
+          attemptsMade: 0,
+        } as Parameters<typeof notificationProcessor>[0]);
+        expect(add).toHaveBeenCalled();
+        expect((await NotificationPreferences.findOne({ user }))?.nextCheckInAt).toEqual(due);
+        await NotificationPreferences.updateOne({ user }, { proactiveNudgesEnabled: true });
+        await notificationProcessor({
+          name: NOTIFICATION_JOBS.EVALUATE_USER_CHECKIN, attemptsMade: 0,
+          data: { userId: String(user), localDate: "2026-10-25" },
+        } as Parameters<typeof notificationProcessor>[0]);
+        expect(await Notification.countDocuments({ user })).toBe(0);
+      } finally {
+        vi.useRealTimers();
+        add.mockRestore();
+        await NotificationPreferences.updateOne({ user }, {
+          weeklyDigest: false, "channels.email": false, proactiveNudgesEnabled: true, nextCheckInAt: new Date(Date.now() + 86400000),
+        });
+      }
+    });
+
     it("registers recurring schedulers idempotently without duplicate jobs across restarts", async () => {
       const { registered } = await registerAllSchedulers();
       expect(registered).toContain("scheduled-wellness-check");

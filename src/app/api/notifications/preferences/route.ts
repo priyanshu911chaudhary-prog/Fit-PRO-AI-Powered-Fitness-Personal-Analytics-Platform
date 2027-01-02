@@ -15,6 +15,8 @@ const updatePreferencesSchema = z.object({
     .string()
     .refine(isValidTimezone, { message: "Invalid IANA timezone identifier" })
     .optional(),
+  weeklyDigest: z.boolean().optional(),
+  preferredChannel: z.enum(["all", "push", "email"]).optional(),
   proactiveNudgesEnabled: z.boolean().optional(),
   achievementsEnabled: z.boolean().optional(),
   categories: z
@@ -106,8 +108,11 @@ export const PATCH = withHandler(
       }
     }
 
+    preferences.weeklyDigest = preferences.channels.email && (body.weeklyDigest ?? preferences.weeklyDigest);
+    if (body.preferredChannel) preferences.preferredChannel = body.preferredChannel;
+
     // Recompute indexed nextCheckInAt date for proactive nudges
-    if (preferences.proactiveNudgesEnabled) {
+    if (preferences.proactiveNudgesEnabled || preferences.weeklyDigest) {
       preferences.nextCheckInAt = calculateNextCheckInTime(
         preferences.timezone || "Asia/Kolkata",
         preferences.checkInTime || "18:00"
