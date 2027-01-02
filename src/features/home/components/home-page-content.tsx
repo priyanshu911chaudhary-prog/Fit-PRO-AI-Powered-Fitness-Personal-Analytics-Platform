@@ -2,6 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowUpRight, CalendarDays, Bot, Droplet, Dumbbell, Utensils } from "lucide-react";
 import { FitProLogo } from "@/components/brand/fit-pro-logo";
+import { BentoGrid, BentoCard } from "./bento-grid";
+import { SpotlightCard } from "./spotlight-card";
 import styles from "./product-showcase.module.css";
 
 const tracks = [
@@ -11,8 +13,8 @@ const tracks = [
 ];
 
 const features = [
-  { title: "Build the next set.", label: "Workout log", detail: "Find a movement in the exercise catalog, then record sets, reps, and weights as you train.", image: "strength", width: 302, height: 606, color: styles.blue },
-  { title: "See what’s on your plate.", label: "Food and water", detail: "Build meals from the food catalog, check your macros, and log water in a tap.", image: "fuel", width: 344, height: 596, color: styles.peach },
+  { title: "Build the next set.", label: "Workout log", detail: "Find a movement in the exercise catalog, then record sets, reps, and weights as you train.", image: "strength", width: 302, height: 606, color: styles.blue, Icon: Dumbbell },
+  { title: "See what’s on your plate.", label: "Food and water", detail: "Build meals from the food catalog, check your macros, and log water in a tap.", image: "fuel", width: 344, height: 596, color: styles.peach, Icon: Utensils },
 ];
 
 export function HomePageContent() {
@@ -54,25 +56,29 @@ export function HomePageContent() {
 
       <section id="inside-fitpro" className={styles.inside} aria-labelledby="inside-heading">
         <h2 id="inside-heading">See what you can track</h2>
-        <div className={styles.features}>
-          {features.map(({ title, label, detail, image, width, height, color }) => (
-            <article key={title} className={color}>
-              <div><span>{label}</span><h3>{title}</h3><p>{detail}</p></div>
-              <Image src={`/journal/${image}.webp`} alt="" width={width} height={height} sizes="(max-width: 700px) 35vw, 210px" />
-            </article>
+        <BentoGrid>
+          {features.map(({ title, label, detail, image, width, height, color, Icon }) => (
+            <BentoCard
+              key={image}
+              name={title}
+              label={label}
+              Icon={Icon}
+              description={detail}
+              className={color}
+              background={<Image src={`/journal/${image}.webp`} alt="" width={width} height={height} sizes="(max-width: 740px) 34vw, 210px" />}
+            />
           ))}
-        </div>
-        <article className={styles.coach}>
-          <div className={styles.coachArt}>
-            <Image src="/journal/stretch.webp" alt="" width={600} height={403} sizes="(max-width: 700px) 85vw, 460px" />
-          </div>
-          <div>
-            <span className={styles.coachLabel}><Bot size={19} aria-hidden="true" /> AI Coach</span>
-            <h3>Make a plan that fits the day.</h3>
-            <p>Ask for a workout that fits your time and equipment, or get meal ideas based on your preferences.</p>
+          <BentoCard
+            name="Make a plan that fits the day."
+            label="AI Coach"
+            Icon={Bot}
+            description="Ask for a workout that fits your time and equipment, or get meal ideas based on your preferences."
+            className={styles.coach}
+            background={<SpotlightCard><Image src="/journal/stretch.webp" alt="" width={600} height={403} sizes="(max-width: 740px) 82vw, 460px" /></SpotlightCard>}
+          >
             <Link href="/register" className={styles.primary}>Get started <ArrowUpRight size={16} aria-hidden="true" /></Link>
-          </div>
-        </article>
+          </BentoCard>
+        </BentoGrid>
       </section>
 
       <footer className={styles.footer}>
